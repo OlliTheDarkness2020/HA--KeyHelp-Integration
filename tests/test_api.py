@@ -7,6 +7,7 @@ from aioresponses import aioresponses
 import pytest
 
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from yarl import URL
 
 from custom_components.keyhelp import api as keyhelp_api
 from custom_components.keyhelp.api import (
@@ -39,7 +40,17 @@ def test_normalize_base_url(host: str, expected: str) -> None:
     assert normalize_base_url(host) == expected
 
 
-@pytest.mark.parametrize("host", ["", "   ", "ftp://keyhelp.example.com", "https://"])
+@pytest.mark.parametrize(
+    "host",
+    [
+        "",
+        "   ",
+        "ftp://keyhelp.example.com",
+        "https://",
+        "https://user:pass@keyhelp.example.com",
+        "http://user@keyhelp.example.com",
+    ],
+)
 def test_normalize_base_url_invalid(host: str) -> None:
     """Test that invalid hosts are rejected."""
     with pytest.raises(ValueError):
@@ -90,6 +101,19 @@ async def test_retry_on_server_error(hass, monkeypatch: pytest.MonkeyPatch) -> N
         mock.get(f"{BASE}/server", payload=SERVER_PAYLOAD)
         data = await client.async_get_server()
     assert data["meta"]["hostname"] == "srv01"
+
+
+async def test_post_is_not_retried_on_server_error(
+    hass, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Test that a POST request is not repeated after a server error."""
+    monkeypatch.setattr(keyhelp_api, "RETRY_DELAYS", (0.0, 0.0))
+    client = KeyHelpClient(async_get_clientsession(hass), "keyhelp.example.com", "secret")
+    with aioresponses() as mock:
+        mock.post(f"{BASE}/server/reboot", status=503, payload={"message": "reloading"})
+        with pytest.raises(KeyHelpApiError):
+            await client.async_reboot()
+        assert len(mock.requests[("POST", URL(f"{BASE}/server/reboot"))]) == 1
 
 
 async def test_not_found(hass) -> None:

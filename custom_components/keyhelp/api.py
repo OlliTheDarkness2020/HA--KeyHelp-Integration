@@ -15,6 +15,12 @@ from .const import API_PATH
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30)
 RETRY_STATUSES = frozenset({500, 502, 503, 504})
 RETRY_DELAYS = (1.0, 3.0)
+# Retrying is only safe for methods that can be repeated without changing the
+# result. A POST such as the reboot request must not be sent twice.
+RETRY_METHODS = frozenset({"GET", "HEAD", "PUT", "DELETE"})
+# Short timeout for the first refresh so an unreachable server does not block
+# the Home Assistant bootstrap for the full retry chain.
+FIRST_REFRESH_TIMEOUT = aiohttp.ClientTimeout(total=15)
 
 
 class KeyHelpError(Exception):
@@ -59,6 +65,8 @@ def normalize_base_url(host: str) -> str:
     parts = urlsplit(value)
     if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
         raise ValueError(f"invalid host: {host}")
+    if parts.username is not None or parts.password is not None:
+        raise ValueError("credentials in the host are not allowed")
     path = parts.path.rstrip("/")
     if not path.endswith(API_PATH):
         path = f"{path}{API_PATH}"
@@ -92,11 +100,14 @@ class KeyHelpClient:
         host: str,
         api_key: str,
         verify_ssl: bool = True,
+        request_timeout: aiohttp.ClientTimeout = REQUEST_TIMEOUT,
     ) -> None:
         """Initialize the client."""
         self._session = session
         self._api_key = api_key
         self._ssl: bool | None = None if verify_ssl else False
+        self.request_timeout = request_timeout
+        self.retry = True
         self.base_url = normalize_base_url(host)
 
     @property
@@ -129,7 +140,7 @@ class KeyHelpClient:
             headers=self._headers,
             params=params,
             ssl=self._ssl,
-            timeout=REQUEST_TIMEOUT,
+            timeout=self.request_timeout,
             **body,
         ) as response:
             text = await response.text()
@@ -152,7 +163,9 @@ class KeyHelpClient:
         """Perform an API request and retry transient server errors."""
         url = f"{self.base_url}{path}"
         clean_params = {key: value for key, value in (params or {}).items() if value is not None}
-        delays = (0.0, *RETRY_DELAYS)
+        delays: tuple[float, ...] = (0.0,)
+        if self.retry and method.upper() in RETRY_METHODS:
+            delays += RETRY_DELAYS
         last_error: KeyHelpError | None = None
         for attempt, delay in enumerate(delays):
             if delay:

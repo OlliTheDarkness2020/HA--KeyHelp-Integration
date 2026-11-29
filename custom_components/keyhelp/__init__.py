@@ -4,14 +4,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import timedelta
+import logging
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.typing import ConfigType
 
-from .api import KeyHelpClient
+from .api import FIRST_REFRESH_TIMEOUT, REQUEST_TIMEOUT, KeyHelpClient
 from .const import (
     CONF_API_KEY,
     CONF_CLIENT_ENTITY_GENERATION,
@@ -35,10 +37,16 @@ from .coordinator import (
     KeyHelpServerCoordinator,
 )
 from .history import async_delete_entity_history
-from .registry import async_apply_entity_generation, async_remove_client_devices
+from .registry import (
+    async_apply_entity_generation,
+    async_client_entity_ids,
+    async_remove_client_devices,
+)
 from .services import async_setup_services
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
+
+_LOGGER = logging.getLogger(__name__)
 
 
 @dataclass
@@ -66,15 +74,33 @@ def _bool_option(entry: ConfigEntry, key: str, default: bool) -> bool:
     return value if isinstance(value, bool) else default
 
 
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the services independently of a successful entry setup."""
+    await async_setup_services(hass)
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: KeyHelpConfigEntry) -> bool:
     """Set up KeyHelp from a config entry."""
     session = async_get_clientsession(hass)
+    verify_ssl = entry.data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL)
     client = KeyHelpClient(
         session,
         entry.data[CONF_HOST],
         entry.data[CONF_API_KEY],
-        entry.data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL),
+        verify_ssl,
+        request_timeout=FIRST_REFRESH_TIMEOUT,
     )
+    client.retry = False
+    if client.base_url.startswith("http://"):
+        _LOGGER.warning(
+            "KeyHelp %s is configured with plain HTTP, the API key is sent unencrypted",
+            client.hostname,
+        )
+    if not verify_ssl:
+        _LOGGER.warning(
+            "SSL certificate verification is disabled for KeyHelp %s", client.hostname
+        )
 
     server = KeyHelpServerCoordinator(
         hass,
@@ -108,6 +134,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: KeyHelpConfigEntry) -> b
         )
         await ops.async_config_entry_first_refresh()
 
+    client.retry = True
+    client.request_timeout = REQUEST_TIMEOUT
     entry.runtime_data = KeyHelpRuntimeData(
         client=client,
         server=server,
@@ -116,12 +144,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: KeyHelpConfigEntry) -> b
     )
 
     if clients is None:
-        # Remove the client devices of a previous setup, their entities follow.
+        # Only purge entities that still belong to this entry. The stored list
+        # can be edited by an administrator, so it is not trusted on its own.
+        allowed_ids = set(async_client_entity_ids(hass, entry))
         async_remove_client_devices(hass, entry)
         purge_ids = [
             item
             for item in entry.options.get(CONF_CLIENT_PENDING_PURGE_IDS) or []
-            if isinstance(item, str)
+            if isinstance(item, str) and item in allowed_ids
         ]
         if purge_ids:
             # The unload of the entities wrote their last states after the

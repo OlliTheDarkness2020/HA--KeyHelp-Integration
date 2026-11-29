@@ -269,3 +269,27 @@ async def test_reenable_clients_creates_new_entity_ids(hass, monkeypatch) -> Non
     third_ids = _client_entity_ids(hass, entry)
     assert all(entity_id.endswith("_3") for entity_id in third_ids)
     assert set(third_ids).isdisjoint(new_ids)
+
+
+async def test_pending_purge_ignores_foreign_entity_ids(hass, monkeypatch) -> None:
+    """Test that only entities of this entry are purged on setup."""
+    entry = await _async_setup(hass)
+    entity_ids = _client_entity_ids(hass, entry)
+    purge = AsyncMock()
+    monkeypatch.setattr(keyhelp_init, "async_delete_entity_history", purge)
+
+    with aioresponses() as mock:
+        _mock_api(mock)
+        hass.config_entries.async_update_entry(
+            entry,
+            options={
+                **OPTIONS,
+                CONF_ENABLE_CLIENTS: False,
+                CONF_CLIENT_PENDING_PURGE_IDS: [*entity_ids, "sensor.foreign"],
+            },
+        )
+        await hass.async_block_till_done()
+
+    purge.assert_awaited_once()
+    assert sorted(purge.await_args.args[1]) == entity_ids
+    assert _client_devices(hass, entry) == []

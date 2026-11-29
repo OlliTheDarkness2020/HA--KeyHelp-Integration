@@ -118,6 +118,17 @@ async def test_user_flow_invalid_host(hass) -> None:
     assert result["errors"] == {"base": "invalid_host"}
 
 
+async def test_user_flow_rejects_credentials_in_host(hass) -> None:
+    """Test that a host with embedded credentials is rejected."""
+    result = await _start_user_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_HOST: "https://user:pass@keyhelp.example.com", CONF_API_KEY: "secret"},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "invalid_host"}
+
+
 async def test_reauth(hass) -> None:
     """Test updating an invalid API key."""
     entry = MockConfigEntry(
@@ -179,6 +190,48 @@ async def test_reconfigure(hass) -> None:
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
     assert entry.data[CONF_HOST] == "new.example.com"
+
+
+async def test_reconfigure_rejects_duplicate_host(hass) -> None:
+    """Test that no second entry can be created for a reconfigured host."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data=USER_INPUT,
+        options=MOCK_OPTIONS,
+        entry_id="test",
+        unique_id="keyhelp.example.com",
+    )
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": config_entries.SOURCE_RECONFIGURE, "entry_id": entry.entry_id},
+    )
+    with aioresponses() as mock:
+        mock.get(f"{NEW_BASE}/ping", payload={"response": "pong"}, repeat=True)
+        mock.get(f"{NEW_BASE}/server", payload=SERVER_PAYLOAD, repeat=True)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {**USER_INPUT, CONF_HOST: "new.example.com"},
+        )
+        await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_HOST] == "new.example.com"
+    # The unique id is intentionally unchanged, but the host is still protected.
+    assert entry.unique_id == "keyhelp.example.com"
+
+    result = await _start_user_flow(hass)
+    with aioresponses() as mock:
+        mock.get(f"{NEW_BASE}/ping", payload={"response": "pong"}, repeat=True)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {**USER_INPUT, CONF_HOST: "new.example.com"},
+        )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
 
 
 async def test_options_flow(hass) -> None:

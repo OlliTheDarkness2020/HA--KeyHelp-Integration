@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Mapping
 import logging
 from typing import Any
+from urllib.parse import urlsplit
 
 import voluptuous as vol
 
@@ -19,6 +20,7 @@ from .api import (
     KeyHelpConnectionError,
     KeyHelpError,
     KeyHelpForbiddenError,
+    normalize_base_url,
 )
 from .const import (
     CONF_API_KEY,
@@ -52,6 +54,28 @@ _LOGGER = logging.getLogger(__name__)
 
 _DELETE_HISTORY = "delete_history"
 _CONTINUE_HISTORY = "continue_history"
+
+
+def _entry_host(entry: Any) -> str | None:
+    """Return the normalized host of an entry for duplicate detection."""
+    try:
+        host = normalize_base_url(str(entry.data.get(CONF_HOST, "")))
+    except ValueError:
+        return None
+    return urlsplit(host).netloc.lower()
+
+
+def _host_is_configured(
+    hass: HomeAssistant, host: str, exclude_entry_id: str | None = None
+) -> bool:
+    """Check the unique id and the current host of every other entry."""
+    host = host.lower()
+    for other in hass.config_entries.async_entries(DOMAIN):
+        if other.entry_id == exclude_entry_id:
+            continue
+        if (other.unique_id or "").lower() == host or _entry_host(other) == host:
+            return True
+    return False
 
 
 def _user_schema(defaults: Mapping[str, Any] | None = None) -> vol.Schema:
@@ -144,6 +168,8 @@ class KeyHelpConfigFlow(ConfigFlow, domain=DOMAIN):
             if not errors:
                 await self.async_set_unique_id(unique_id)
                 self._abort_if_unique_id_configured()
+                if _host_is_configured(self.hass, unique_id):
+                    return self.async_abort(reason="already_configured")
                 return self.async_create_entry(title=unique_id, data=user_input)
         return self.async_show_form(
             step_id="user",
@@ -191,12 +217,12 @@ class KeyHelpConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             unique_id, errors = await _async_validate(self.hass, user_input)
             if not errors:
-                for other in self.hass.config_entries.async_entries(DOMAIN):
-                    if other.entry_id != entry.entry_id and other.unique_id == unique_id:
-                        return self.async_abort(reason="already_configured")
+                if _host_is_configured(self.hass, unique_id, entry.entry_id):
+                    return self.async_abort(reason="already_configured")
                 # The unique id of an existing entry is not changed, changing it
                 # would be deprecated. Only the data and the title follow the
-                # new host.
+                # new host. The host comparison above still prevents a second
+                # entry for the new host.
                 return self.async_update_reload_and_abort(
                     entry,
                     data=user_input,

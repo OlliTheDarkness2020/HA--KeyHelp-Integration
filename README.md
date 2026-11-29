@@ -67,7 +67,8 @@ Hinweise:
   API-Schlüssel unverschlüsselt und sollte nur in einem vertrauenswürdigen Netz verwendet werden.
 - `401` bedeutet ein ungültiger Schlüssel, `403` eine nicht freigegebene IP-Adresse.
 - Während eines Webserver-Reloads antwortet die API mit `500`, `502` oder `503`. Die
-  Integration wiederholt solche Anfragen automatisch nach einer und nach drei Sekunden.
+  Integration wiederholt lesende und idempotente Anfragen (GET, PUT, DELETE) automatisch
+  nach einer und nach drei Sekunden. Ein POST (z. B. Neustart) wird nie wiederholt.
 
 ## Optionen
 
@@ -138,8 +139,15 @@ verknüpft. Neue Kundenkonten erhalten ihre Entitäten automatisch beim nächste
 
 Der API-Schlüssel liegt im Klartext in der HA-Konfiguration (HA-Standard) und wird nur per
 HTTPS-Header übertragen. Die TLS-Prüfung sollte aktiv bleiben; HTTP ist nur in vertrauenswürdigen
-Netzen sinnvoll. Alle Dienste sind Administratoren vorbehalten. Details, Restrisiken und
-Empfehlungen: [SECURITY_AUDIT.md](SECURITY_AUDIT.md).
+Netzen sinnvoll, die Integration warnt beim Start davor. Alle Dienste sind Administratoren
+vorbehalten; Aufrufe ohne Benutzerkontext (Automationen) bleiben erlaubt.
+
+Diagnosedateien enthalten personenbezogene Kundendaten (Benutzername, ggf. Name/E-Mail,
+Statistiken, Traffic). Sie sind für den Support gedacht und sollten nur mit passendem
+Empfängerkreis geteilt werden. Von `keyhelp.create_login_url` erzeugte Anmelde-URLs sind
+zeitlich begrenzte Trägertokens: nicht persistieren und nicht breit verteilen.
+
+Details, Restrisiken und Empfehlungen: [SECURITY_AUDIT.md](SECURITY_AUDIT.md).
 
 ## Mitwirken
 

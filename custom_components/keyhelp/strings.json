@@ -8,6 +8,9 @@
           "host": "Host (hostname or IP address)",
           "api_key": "API key",
           "verify_ssl": "Verify SSL certificate"
+        },
+        "data_description": {
+          "verify_ssl": "Only disable this for a known self-signed certificate. HTTP sends the API key in clear text."
         }
       },
       "reauth_confirm": {
@@ -24,6 +27,9 @@
           "host": "Host (hostname or IP address)",
           "api_key": "API key",
           "verify_ssl": "Verify SSL certificate"
+        },
+        "data_description": {
+          "verify_ssl": "Only disable this for a known self-signed certificate. HTTP sends the API key in clear text."
         }
       }
     },

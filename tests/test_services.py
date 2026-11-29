@@ -66,6 +66,20 @@ async def test_services_are_registered(hass) -> None:
         assert hass.services.has_service(DOMAIN, service)
 
 
+async def test_services_register_without_config_entry(hass) -> None:
+    """Test that the services exist even when no entry could be set up."""
+    from custom_components.keyhelp import async_setup
+
+    assert await async_setup(hass, {})
+    for service in (
+        "reboot_server",
+        "unban_ip",
+        "create_login_url",
+        "set_client_suspended",
+    ):
+        assert hass.services.has_service(DOMAIN, service)
+
+
 async def test_unban_ip(hass) -> None:
     """Test that an IP address is removed from the jails."""
     with aioresponses() as mock:

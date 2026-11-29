@@ -8,6 +8,9 @@
           "host": "Host (Hostname oder IP-Adresse)",
           "api_key": "API-Schlüssel",
           "verify_ssl": "SSL-Zertifikat prüfen"
+        },
+        "data_description": {
+          "verify_ssl": "Nur bei einem bekannten, selbstsignierten Zertifikat deaktivieren. HTTP überträgt den API-Schlüssel unverschlüsselt."
         }
       },
       "reauth_confirm": {
@@ -24,6 +27,9 @@
           "host": "Host (Hostname oder IP-Adresse)",
           "api_key": "API-Schlüssel",
           "verify_ssl": "SSL-Zertifikat prüfen"
+        },
+        "data_description": {
+          "verify_ssl": "Nur bei einem bekannten, selbstsignierten Zertifikat deaktivieren. HTTP überträgt den API-Schlüssel unverschlüsselt."
         }
       }
     },
