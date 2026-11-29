@@ -134,6 +134,13 @@ verknüpft. Neue Kundenkonten erhalten ihre Entitäten automatisch beim nächste
 - **`ip_not_allowed`**: Die IP-Beschränkung des Schlüssels um die IP-Adresse von Home Assistant
   erweitern (oder die Beschränkung entfernen).
 
+## Sicherheit
+
+Der API-Schlüssel liegt im Klartext in der HA-Konfiguration (HA-Standard) und wird nur per
+HTTPS-Header übertragen. Die TLS-Prüfung sollte aktiv bleiben; HTTP ist nur in vertrauenswürdigen
+Netzen sinnvoll. Alle Dienste sind Administratoren vorbehalten. Details, Restrisiken und
+Empfehlungen: [SECURITY_AUDIT.md](SECURITY_AUDIT.md).
+
 ## Mitwirken
 
 Die Tests nutzen `pytest` und `pytest-homeassistant-custom-component`:
