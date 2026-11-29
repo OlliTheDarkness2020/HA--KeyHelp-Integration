@@ -1,0 +1,236 @@
+"""Config flow for the KeyHelp integration."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Mapping
+import logging
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+from .api import (
+    KeyHelpAuthError,
+    KeyHelpClient,
+    KeyHelpConnectionError,
+    KeyHelpError,
+    KeyHelpForbiddenError,
+)
+from .const import (
+    CONF_API_KEY,
+    CONF_CLIENTS_INTERVAL,
+    CONF_ENABLE_BACKUPS,
+    CONF_ENABLE_CLIENTS,
+    CONF_ENABLE_FAIL2BAN,
+    CONF_HOST,
+    CONF_SCAN_INTERVAL,
+    CONF_TRAFFIC_INTERVAL,
+    CONF_VERIFY_SSL,
+    DEFAULT_CLIENTS_INTERVAL,
+    DEFAULT_SCAN_INTERVAL,
+    DEFAULT_TRAFFIC_INTERVAL,
+    DEFAULT_VERIFY_SSL,
+    DOMAIN,
+    MAX_CLIENTS_INTERVAL,
+    MAX_SCAN_INTERVAL,
+    MAX_TRAFFIC_INTERVAL,
+    MIN_CLIENTS_INTERVAL,
+    MIN_SCAN_INTERVAL,
+    MIN_TRAFFIC_INTERVAL,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _user_schema(defaults: Mapping[str, Any] | None = None) -> vol.Schema:
+    """Return the schema of the connection step."""
+    defaults = defaults or {}
+    schema: dict[Any, Any] = {}
+    if CONF_HOST in defaults:
+        schema[vol.Required(CONF_HOST, default=defaults[CONF_HOST])] = str
+    else:
+        schema[vol.Required(CONF_HOST)] = str
+    if CONF_API_KEY in defaults:
+        schema[vol.Required(CONF_API_KEY, default=defaults[CONF_API_KEY])] = str
+    else:
+        schema[vol.Required(CONF_API_KEY)] = str
+    schema[vol.Optional(CONF_VERIFY_SSL, default=defaults.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL))] = bool
+    return vol.Schema(schema)
+
+
+def _options_schema(options: Mapping[str, Any]) -> vol.Schema:
+    """Return the schema of the options flow."""
+    return vol.Schema(
+        {
+            vol.Optional(
+                CONF_SCAN_INTERVAL,
+                default=options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+            ): vol.All(vol.Coerce(int), vol.Range(min=MIN_SCAN_INTERVAL, max=MAX_SCAN_INTERVAL)),
+            vol.Optional(
+                CONF_ENABLE_CLIENTS,
+                default=options.get(CONF_ENABLE_CLIENTS, True),
+            ): bool,
+            vol.Optional(
+                CONF_CLIENTS_INTERVAL,
+                default=options.get(CONF_CLIENTS_INTERVAL, DEFAULT_CLIENTS_INTERVAL),
+            ): vol.All(vol.Coerce(int), vol.Range(min=MIN_CLIENTS_INTERVAL, max=MAX_CLIENTS_INTERVAL)),
+            vol.Optional(
+                CONF_TRAFFIC_INTERVAL,
+                default=options.get(CONF_TRAFFIC_INTERVAL, DEFAULT_TRAFFIC_INTERVAL),
+            ): vol.All(vol.Coerce(int), vol.Range(min=MIN_TRAFFIC_INTERVAL, max=MAX_TRAFFIC_INTERVAL)),
+            vol.Optional(
+                CONF_ENABLE_BACKUPS,
+                default=options.get(CONF_ENABLE_BACKUPS, True),
+            ): bool,
+            vol.Optional(
+                CONF_ENABLE_FAIL2BAN,
+                default=options.get(CONF_ENABLE_FAIL2BAN, True),
+            ): bool,
+        }
+    )
+
+
+async def _async_validate(
+    hass: HomeAssistant,
+    data: Mapping[str, Any],
+) -> tuple[str, dict[str, str]]:
+    """Validate the connection settings against the server."""
+    try:
+        client = KeyHelpClient(
+            async_get_clientsession(hass),
+            str(data[CONF_HOST]),
+            str(data[CONF_API_KEY]),
+            bool(data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL)),
+        )
+    except ValueError:
+        return str(data.get(CONF_HOST, "")), {"base": "invalid_host"}
+
+    try:
+        await client.async_ping()
+    except KeyHelpAuthError:
+        return client.hostname, {"base": "invalid_auth"}
+    except KeyHelpForbiddenError:
+        return client.hostname, {"base": "ip_not_allowed"}
+    except (KeyHelpConnectionError, asyncio.TimeoutError):
+        return client.hostname, {"base": "cannot_connect"}
+    except KeyHelpError:
+        _LOGGER.exception("Unexpected error while validating the KeyHelp API")
+        return client.hostname, {"base": "unknown"}
+    return client.hostname, {}
+
+
+class KeyHelpConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Handle the config flow of the KeyHelp integration."""
+
+    VERSION = 1
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Handle the initial step."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            unique_id, errors = await _async_validate(self.hass, user_input)
+            if not errors:
+                await self.async_set_unique_id(unique_id)
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(title=unique_id, data=user_input)
+        return self.async_show_form(
+            step_id="user",
+            data_schema=_user_schema(user_input),
+            errors=errors,
+        )
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
+        """Handle a reauthentication request."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Ask for a new API key."""
+        entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
+        if entry is None:
+            return self.async_abort(reason="unknown")
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            data = {**entry.data, CONF_API_KEY: user_input[CONF_API_KEY]}
+            _, errors = await _async_validate(self.hass, data)
+            if not errors:
+                return self.async_update_reload_and_abort(
+                    entry,
+                    data_updates={CONF_API_KEY: user_input[CONF_API_KEY]},
+                    reason="reauth_successful",
+                )
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema({vol.Required(CONF_API_KEY): str}),
+            errors=errors,
+        )
+
+    async def async_step_reconfigure(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Handle a reconfiguration of the connection settings."""
+        entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
+        if entry is None:
+            return self.async_abort(reason="unknown")
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            unique_id, errors = await _async_validate(self.hass, user_input)
+            if not errors:
+                for other in self.hass.config_entries.async_entries(DOMAIN):
+                    if other.entry_id != entry.entry_id and other.unique_id == unique_id:
+                        return self.async_abort(reason="already_configured")
+                # The unique id of an existing entry is not changed, changing it
+                # would be deprecated. Only the data and the title follow the
+                # new host.
+                return self.async_update_reload_and_abort(
+                    entry,
+                    data=user_input,
+                    title=unique_id,
+                    reason="reconfigure_successful",
+                )
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=_user_schema(entry.data),
+            errors=errors,
+        )
+
+    @staticmethod
+    def async_get_options_flow(config_entry: Any) -> KeyHelpOptionsFlow:
+        """Return the options flow."""
+        return KeyHelpOptionsFlow()
+
+
+class KeyHelpOptionsFlow(OptionsFlow):
+    """Handle the options of a KeyHelp config entry."""
+
+    def _entry(self) -> Any:
+        """Return the config entry this flow belongs to."""
+        try:
+            entry = self.config_entry
+        except (AttributeError, ValueError):
+            # Home Assistant before 2025.1 has no config_entry property here.
+            entry = None
+        if entry is not None:
+            return entry
+        entry_id = getattr(self, "handler", None)
+        if not isinstance(entry_id, str):
+            return None
+        return self.hass.config_entries.async_get_entry(entry_id)
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Manage the polling options."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        entry = self._entry()
+        options = entry.options if entry is not None else {}
+        return self.async_show_form(
+            step_id="init",
+            data_schema=_options_schema(options),
+        )

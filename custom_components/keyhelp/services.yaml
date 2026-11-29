@@ -1,0 +1,66 @@
+reboot_server:
+  name: Reboot server
+  description: Reboots the KeyHelp server after four seconds.
+  fields:
+    config_entry:
+      name: Config entry
+      required: false
+      selector:
+        config_entry:
+          integration: keyhelp
+
+unban_ip:
+  name: Unban IP address
+  description: Removes an IP address from all Fail2Ban jails.
+  fields:
+    config_entry:
+      name: Config entry
+      required: false
+      selector:
+        config_entry:
+          integration: keyhelp
+    ip:
+      name: IP address
+      required: true
+      example: "203.0.113.7"
+      selector:
+        text:
+
+create_login_url:
+  name: Create login URL
+  description: Creates a single sign-on URL that is valid for 60 minutes.
+  fields:
+    config_entry:
+      name: Config entry
+      required: false
+      selector:
+        config_entry:
+          integration: keyhelp
+    client:
+      name: Client (ID or username)
+      required: true
+      example: "mustermann"
+      selector:
+        text:
+
+set_client_suspended:
+  name: Suspend client
+  description: Suspends or unsuspends a client account.
+  fields:
+    config_entry:
+      name: Config entry
+      required: false
+      selector:
+        config_entry:
+          integration: keyhelp
+    client:
+      name: Client (ID or username)
+      required: true
+      example: "mustermann"
+      selector:
+        text:
+    suspended:
+      name: Suspended
+      required: true
+      selector:
+        boolean:
