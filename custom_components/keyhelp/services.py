@@ -10,6 +10,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers.service import async_register_admin_service
 
 from .api import KeyHelpClient, KeyHelpError, KeyHelpNotFound
 from .const import DOMAIN
@@ -148,18 +149,20 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             raise HomeAssistantError(f"Updating the client account failed: {err}") from err
         await _async_refresh(runtime)
 
-    hass.services.async_register(DOMAIN, SERVICE_REBOOT, _async_reboot, schema=REBOOT_SCHEMA)
-    hass.services.async_register(DOMAIN, SERVICE_UNBAN_IP, _async_unban_ip, schema=UNBAN_SCHEMA)
-    hass.services.async_register(
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_REBOOT, _async_reboot, schema=REBOOT_SCHEMA
+    )
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_UNBAN_IP, _async_unban_ip, schema=UNBAN_SCHEMA
+    )
+    async_register_admin_service(
+        hass,
         DOMAIN,
         SERVICE_CREATE_LOGIN_URL,
         _async_create_login_url,
         schema=LOGIN_URL_SCHEMA,
         supports_response=SupportsResponse.ONLY,
     )
-    hass.services.async_register(
-        DOMAIN,
-        SERVICE_SET_SUSPENDED,
-        _async_set_suspended,
-        schema=SUSPEND_SCHEMA,
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_SET_SUSPENDED, _async_set_suspended, schema=SUSPEND_SCHEMA
     )

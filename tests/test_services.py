@@ -5,7 +5,9 @@ from __future__ import annotations
 from aioresponses import aioresponses
 import pytest
 
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
+from homeassistant.core import Context
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.keyhelp.const import (
@@ -123,4 +125,21 @@ async def test_reboot(hass) -> None:
             "reboot_server",
             {"config_entry": entry.entry_id},
             blocking=True,
+        )
+
+
+async def test_services_require_admin(hass) -> None:
+    """Test that a non admin user cannot call the services."""
+    with aioresponses() as mock:
+        entry = await _async_setup_entry(hass, mock)
+    await hass.auth.async_create_user("owner", group_ids=[GROUP_ID_ADMIN])
+    user = await hass.auth.async_create_user("limited", group_ids=[GROUP_ID_USER])
+    assert not user.is_admin
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            DOMAIN,
+            "reboot_server",
+            {"config_entry": entry.entry_id},
+            blocking=True,
+            context=Context(user_id=user.id),
         )

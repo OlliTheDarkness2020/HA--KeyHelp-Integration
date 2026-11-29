@@ -63,7 +63,8 @@ Hinweise:
 
 - Der Host darf ohne Schema angegeben werden, `https://` und `/api/v2` werden ergänzt
   (`panel.example.com`, `https://panel.example.com:8443`, ...).
-- Bei einem selbstsignierten Zertifikat die SSL-Prüfung deaktivieren.
+- Bei einem selbstsignierten Zertifikat die SSL-Prüfung deaktivieren. HTTP überträgt den
+  API-Schlüssel unverschlüsselt und sollte nur in einem vertrauenswürdigen Netz verwendet werden.
 - `401` bedeutet ein ungültiger Schlüssel, `403` eine nicht freigegebene IP-Adresse.
 - Während eines Webserver-Reloads antwortet die API mit `500`, `502` oder `503`. Die
   Integration wiederholt solche Anfragen automatisch nach einer und nach drei Sekunden.
@@ -87,6 +88,9 @@ Beim erneuten Einschalten fragt sie, ob der vorhandene Verlauf fortgesetzt werde
 „Nein“ erhalten die Entitäten neue Entity-IDs (`_2`, `_3`, …) und der Verlauf beginnt neu.
 
 ## Dienste
+
+Alle Dienste sind Administratoren vorbehalten. Automatisierungen ohne Benutzerkontext
+(z. B. zeitgesteuerte Automationen) bleiben davon unberührt.
 
 | Dienst | Feld | Beschreibung |
 | --- | --- | --- |
