@@ -81,6 +81,11 @@ Hinweise:
 
 Änderungen an den Optionen laden den Eintrag automatisch neu.
 
+Ist **Kundenkonten überwachen** aus, entfernt die Integration die Client-Geräte samt Entitäten.
+Beim Ausschalten fragt sie, ob der Zustandsverlauf der Kunden-Entitäten gelöscht werden soll.
+Beim erneuten Einschalten fragt sie, ob der vorhandene Verlauf fortgesetzt werden soll; bei
+„Nein“ erhalten die Entitäten neue Entity-IDs (`_2`, `_3`, …) und der Verlauf beginnt neu.
+
 ## Dienste
 
 | Dienst | Feld | Beschreibung |

@@ -54,6 +54,20 @@
           "enable_backups": "Sicherungsvorgänge überwachen",
           "enable_fail2ban": "Gesperrte IP-Adressen überwachen"
         }
+      },
+      "delete_history": {
+        "title": "Zustandsverlauf löschen?",
+        "description": "Beim Ausschalten der Kundenüberwachung werden die Client-Geräte entfernt. Soll der bisherige Zustandsverlauf samt Statistiken der Kunden-Entitäten gelöscht werden?",
+        "data": {
+          "delete_history": "Zustandsverlauf löschen"
+        }
+      },
+      "continue_history": {
+        "title": "Zustandsverlauf fortsetzen?",
+        "description": "Für die Kunden-Entitäten ist noch ein Zustandsverlauf vorhanden. Soll dieser fortgesetzt werden? Bei „Nein“ werden neue Entity-IDs erzeugt und der Verlauf startet neu.",
+        "data": {
+          "continue_history": "Verlauf fortsetzen"
+        }
       }
     }
   },

@@ -22,6 +22,8 @@ from .api import (
 )
 from .const import (
     CONF_API_KEY,
+    CONF_CLIENT_ENTITY_GENERATION,
+    CONF_CLIENT_HISTORY_IDS,
     CONF_CLIENTS_INTERVAL,
     CONF_ENABLE_BACKUPS,
     CONF_ENABLE_CLIENTS,
@@ -42,8 +44,13 @@ from .const import (
     MIN_SCAN_INTERVAL,
     MIN_TRAFFIC_INTERVAL,
 )
+from .history import async_delete_entity_history
+from .registry import async_client_entity_ids
 
 _LOGGER = logging.getLogger(__name__)
+
+_DELETE_HISTORY = "delete_history"
+_CONTINUE_HISTORY = "continue_history"
 
 
 def _user_schema(defaults: Mapping[str, Any] | None = None) -> vol.Schema:
@@ -210,6 +217,14 @@ class KeyHelpConfigFlow(ConfigFlow, domain=DOMAIN):
 class KeyHelpOptionsFlow(OptionsFlow):
     """Handle the options of a KeyHelp config entry."""
 
+    def __init__(self) -> None:
+        """Initialize the flow state."""
+        super().__init__()
+        self._pending: dict[str, Any] = {}
+        self._client_entity_ids: list[str] = []
+        self._history_ids: list[str] = []
+        self._generation = 0
+
     def _entry(self) -> Any:
         """Return the config entry this flow belongs to."""
         try:
@@ -224,13 +239,71 @@ class KeyHelpOptionsFlow(OptionsFlow):
             return None
         return self.hass.config_entries.async_get_entry(entry_id)
 
+    def _finish(self) -> ConfigFlowResult:
+        """Store the options including the internal client state."""
+        data = dict(self._pending)
+        data[CONF_CLIENT_HISTORY_IDS] = self._history_ids
+        data[CONF_CLIENT_ENTITY_GENERATION] = self._generation
+        return self.async_create_entry(data=data)
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Manage the polling options."""
-        if user_input is not None:
-            return self.async_create_entry(data=user_input)
         entry = self._entry()
         options = entry.options if entry is not None else {}
+        self._history_ids = [
+            item
+            for item in options.get(CONF_CLIENT_HISTORY_IDS, [])
+            if isinstance(item, str)
+        ]
+        generation = options.get(CONF_CLIENT_ENTITY_GENERATION, 0)
+        self._generation = generation if isinstance(generation, int) else 0
+        if user_input is not None:
+            self._pending = dict(user_input)
+            was_enabled = bool(options.get(CONF_ENABLE_CLIENTS, True))
+            now_enabled = bool(user_input.get(CONF_ENABLE_CLIENTS, True))
+            if was_enabled and not now_enabled and entry is not None:
+                self._client_entity_ids = async_client_entity_ids(self.hass, entry)
+                if self._client_entity_ids:
+                    return await self.async_step_delete_history()
+            elif not was_enabled and now_enabled and self._history_ids:
+                return await self.async_step_continue_history()
+            return self._finish()
         return self.async_show_form(
             step_id="init",
             data_schema=_options_schema(options),
+        )
+
+    async def async_step_delete_history(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask whether the history of the client entities should be deleted."""
+        if user_input is not None:
+            if user_input.get(_DELETE_HISTORY, False):
+                await async_delete_entity_history(self.hass, self._client_entity_ids)
+                self._history_ids = []
+            else:
+                self._history_ids = list(self._client_entity_ids)
+            return self._finish()
+        return self.async_show_form(
+            step_id="delete_history",
+            data_schema=vol.Schema(
+                {vol.Required(_DELETE_HISTORY, default=False): bool}
+            ),
+        )
+
+    async def async_step_continue_history(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask whether the previous history should be continued."""
+        if user_input is not None:
+            if not user_input.get(_CONTINUE_HISTORY, True):
+                # Start a new history with fresh entity ids.
+                self._generation = max(self._generation, 1) + 1
+            self._history_ids = []
+            return self._finish()
+        return self.async_show_form(
+            step_id="continue_history",
+            data_schema=vol.Schema(
+                {vol.Required(_CONTINUE_HISTORY, default=True): bool}
+            ),
         )

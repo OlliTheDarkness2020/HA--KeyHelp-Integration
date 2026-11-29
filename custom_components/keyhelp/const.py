@@ -16,6 +16,10 @@ CONF_ENABLE_CLIENTS = "enable_clients"
 CONF_ENABLE_BACKUPS = "enable_backups"
 CONF_ENABLE_FAIL2BAN = "enable_fail2ban"
 
+# Internal option keys. They are not part of the options form.
+CONF_CLIENT_HISTORY_IDS = "client_history_ids"
+CONF_CLIENT_ENTITY_GENERATION = "client_entity_generation"
+
 DEFAULT_SCAN_INTERVAL = 60
 DEFAULT_CLIENTS_INTERVAL = 300
 DEFAULT_TRAFFIC_INTERVAL = 900

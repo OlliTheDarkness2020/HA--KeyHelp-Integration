@@ -14,6 +14,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .api import KeyHelpClient
 from .const import (
     CONF_API_KEY,
+    CONF_CLIENT_ENTITY_GENERATION,
     CONF_CLIENTS_INTERVAL,
     CONF_ENABLE_BACKUPS,
     CONF_ENABLE_CLIENTS,
@@ -32,6 +33,7 @@ from .coordinator import (
     KeyHelpOpsCoordinator,
     KeyHelpServerCoordinator,
 )
+from .registry import async_apply_entity_generation, async_remove_client_devices
 from .services import async_setup_services
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
@@ -111,7 +113,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: KeyHelpConfigEntry) -> b
         ops=ops,
     )
 
+    if clients is None:
+        # Remove the client devices of a previous setup, their entities follow.
+        async_remove_client_devices(hass, entry)
+
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    generation = _int_option(entry, CONF_CLIENT_ENTITY_GENERATION, 0)
+    if clients is not None and generation >= 2:
+        # The user did not want to continue the previous history.
+        async_apply_entity_generation(hass, entry, generation)
+
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     await async_setup_services(hass)
     return True

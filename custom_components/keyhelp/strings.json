@@ -54,6 +54,20 @@
           "enable_backups": "Monitor backup operations",
           "enable_fail2ban": "Monitor banned IP addresses"
         }
+      },
+      "delete_history": {
+        "title": "Delete the state history?",
+        "description": "The client devices are removed when client monitoring is disabled. Should the recorded state history and statistics of the client entities be deleted as well?",
+        "data": {
+          "delete_history": "Delete the state history"
+        }
+      },
+      "continue_history": {
+        "title": "Continue the state history?",
+        "description": "The client entities still have a recorded state history. Should it be continued? Choose no to create new entity IDs and start a fresh history.",
+        "data": {
+          "continue_history": "Continue the history"
+        }
       }
     }
   },
