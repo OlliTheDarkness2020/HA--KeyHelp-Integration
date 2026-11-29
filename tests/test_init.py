@@ -10,11 +10,13 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components import keyhelp as keyhelp_init
 from custom_components.keyhelp import config_flow as keyhelp_config_flow
 from custom_components.keyhelp.const import (
     CONF_API_KEY,
     CONF_CLIENT_ENTITY_GENERATION,
     CONF_CLIENT_HISTORY_IDS,
+    CONF_CLIENT_PENDING_PURGE_IDS,
     CONF_ENABLE_BACKUPS,
     CONF_ENABLE_CLIENTS,
     CONF_ENABLE_FAIL2BAN,
@@ -182,7 +184,9 @@ async def test_disable_clients_deletes_history(hass, monkeypatch) -> None:
     entry = await _async_setup(hass)
     entity_ids = _client_entity_ids(hass, entry)
     delete = AsyncMock()
+    setup_purge = AsyncMock()
     monkeypatch.setattr(keyhelp_config_flow, "async_delete_entity_history", delete)
+    monkeypatch.setattr(keyhelp_init, "async_delete_entity_history", setup_purge)
 
     result = await _async_disable_clients(hass, entry, delete=True)
 
@@ -191,6 +195,10 @@ async def test_disable_clients_deletes_history(hass, monkeypatch) -> None:
     assert sorted(delete.await_args.args[1]) == entity_ids
     assert entry.options[CONF_ENABLE_CLIENTS] is False
     assert entry.options[CONF_CLIENT_HISTORY_IDS] == []
+    assert sorted(entry.options[CONF_CLIENT_PENDING_PURGE_IDS]) == entity_ids
+    # The reload after the flow purges the states written during unload.
+    setup_purge.assert_awaited_once()
+    assert sorted(setup_purge.await_args.args[1]) == entity_ids
     assert _client_devices(hass, entry) == []
 
     # The history is gone, so enabling the clients does not ask again.
@@ -202,6 +210,7 @@ async def test_disable_clients_deletes_history(hass, monkeypatch) -> None:
         )
         await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_CLIENT_PENDING_PURGE_IDS] == []
     assert _client_entity_ids(hass, entry) == entity_ids
 
 
@@ -216,6 +225,7 @@ async def test_disable_clients_keeps_history(hass, monkeypatch) -> None:
 
     delete.assert_not_awaited()
     assert sorted(entry.options[CONF_CLIENT_HISTORY_IDS]) == entity_ids
+    assert entry.options[CONF_CLIENT_PENDING_PURGE_IDS] == []
     assert _client_devices(hass, entry) == []
 
     result = await _async_enable_clients(hass, entry, continue_history=True)
@@ -223,6 +233,7 @@ async def test_disable_clients_keeps_history(hass, monkeypatch) -> None:
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_ENABLE_CLIENTS] is True
     assert entry.options[CONF_CLIENT_HISTORY_IDS] == []
+    assert entry.options[CONF_CLIENT_PENDING_PURGE_IDS] == []
     assert _client_entity_ids(hass, entry) == entity_ids
 
 

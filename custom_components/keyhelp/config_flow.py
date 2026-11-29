@@ -24,6 +24,7 @@ from .const import (
     CONF_API_KEY,
     CONF_CLIENT_ENTITY_GENERATION,
     CONF_CLIENT_HISTORY_IDS,
+    CONF_CLIENT_PENDING_PURGE_IDS,
     CONF_CLIENTS_INTERVAL,
     CONF_ENABLE_BACKUPS,
     CONF_ENABLE_CLIENTS,
@@ -223,6 +224,7 @@ class KeyHelpOptionsFlow(OptionsFlow):
         self._pending: dict[str, Any] = {}
         self._client_entity_ids: list[str] = []
         self._history_ids: list[str] = []
+        self._pending_purge_ids: list[str] = []
         self._generation = 0
 
     def _entry(self) -> Any:
@@ -243,6 +245,7 @@ class KeyHelpOptionsFlow(OptionsFlow):
         """Store the options including the internal client state."""
         data = dict(self._pending)
         data[CONF_CLIENT_HISTORY_IDS] = self._history_ids
+        data[CONF_CLIENT_PENDING_PURGE_IDS] = self._pending_purge_ids
         data[CONF_CLIENT_ENTITY_GENERATION] = self._generation
         return self.async_create_entry(data=data)
 
@@ -252,7 +255,12 @@ class KeyHelpOptionsFlow(OptionsFlow):
         options = entry.options if entry is not None else {}
         self._history_ids = [
             item
-            for item in options.get(CONF_CLIENT_HISTORY_IDS, [])
+            for item in options.get(CONF_CLIENT_HISTORY_IDS) or []
+            if isinstance(item, str)
+        ]
+        self._pending_purge_ids = [
+            item
+            for item in options.get(CONF_CLIENT_PENDING_PURGE_IDS) or []
             if isinstance(item, str)
         ]
         generation = options.get(CONF_CLIENT_ENTITY_GENERATION, 0)
@@ -265,8 +273,11 @@ class KeyHelpOptionsFlow(OptionsFlow):
                 self._client_entity_ids = async_client_entity_ids(self.hass, entry)
                 if self._client_entity_ids:
                     return await self.async_step_delete_history()
-            elif not was_enabled and now_enabled and self._history_ids:
-                return await self.async_step_continue_history()
+            elif not was_enabled and now_enabled:
+                # Enabling ends a pending cleanup of an earlier deletion.
+                self._pending_purge_ids = []
+                if self._history_ids:
+                    return await self.async_step_continue_history()
             return self._finish()
         return self.async_show_form(
             step_id="init",
@@ -281,8 +292,12 @@ class KeyHelpOptionsFlow(OptionsFlow):
             if user_input.get(_DELETE_HISTORY, False):
                 await async_delete_entity_history(self.hass, self._client_entity_ids)
                 self._history_ids = []
+                # The unload of the entities writes their last states after
+                # this purge, repeat it on the next setup of the entry.
+                self._pending_purge_ids = list(self._client_entity_ids)
             else:
                 self._history_ids = list(self._client_entity_ids)
+                self._pending_purge_ids = []
             return self._finish()
         return self.async_show_form(
             step_id="delete_history",

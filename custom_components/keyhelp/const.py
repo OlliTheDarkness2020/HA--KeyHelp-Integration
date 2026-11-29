@@ -19,6 +19,7 @@ CONF_ENABLE_FAIL2BAN = "enable_fail2ban"
 # Internal option keys. They are not part of the options form.
 CONF_CLIENT_HISTORY_IDS = "client_history_ids"
 CONF_CLIENT_ENTITY_GENERATION = "client_entity_generation"
+CONF_CLIENT_PENDING_PURGE_IDS = "client_pending_purge_ids"
 
 DEFAULT_SCAN_INTERVAL = 60
 DEFAULT_CLIENTS_INTERVAL = 300

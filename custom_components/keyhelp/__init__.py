@@ -15,6 +15,7 @@ from .api import KeyHelpClient
 from .const import (
     CONF_API_KEY,
     CONF_CLIENT_ENTITY_GENERATION,
+    CONF_CLIENT_PENDING_PURGE_IDS,
     CONF_CLIENTS_INTERVAL,
     CONF_ENABLE_BACKUPS,
     CONF_ENABLE_CLIENTS,
@@ -33,6 +34,7 @@ from .coordinator import (
     KeyHelpOpsCoordinator,
     KeyHelpServerCoordinator,
 )
+from .history import async_delete_entity_history
 from .registry import async_apply_entity_generation, async_remove_client_devices
 from .services import async_setup_services
 
@@ -116,6 +118,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: KeyHelpConfigEntry) -> b
     if clients is None:
         # Remove the client devices of a previous setup, their entities follow.
         async_remove_client_devices(hass, entry)
+        purge_ids = [
+            item
+            for item in entry.options.get(CONF_CLIENT_PENDING_PURGE_IDS) or []
+            if isinstance(item, str)
+        ]
+        if purge_ids:
+            # The unload of the entities wrote their last states after the
+            # deletion in the options flow, remove those as well.
+            await async_delete_entity_history(hass, purge_ids)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
