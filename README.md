@@ -1,126 +1,203 @@
-![KeyHelp](assets/icon.svg)
-
+<a id="de"></a>
 # KeyHelp Integration für Home Assistant
 
-Lokale Überwachung eines [KeyHelp](https://www.keyhelp.de)-Servers über die REST-API (v2.15) –
-ohne Cloud, ausschließlich im eigenen Netz.
+**Deutsch** | [English](#en)
 
+Die Integration verbindet Home Assistant mit einem [KeyHelp](https://www.keyhelp.de)-Server und stellt Server-, Kunden- und Betriebsdaten als Entitäten bereit. Die Kommunikation erfolgt ausschließlich lokal über die KeyHelp REST-API v2.15 – ohne Cloud und ohne zusätzliche Python-Abhängigkeiten.
+
+> [!NOTE]
+> Dies ist ein Community-Projekt und kein offizieller Bestandteil von KeyHelp oder Home Assistant.
+
+| Eigenschaft | Wert |
+| --- | --- |
+| Integrationstyp | Hub |
+| Datenabruf | lokal (Local Polling) |
+| API | KeyHelp REST API v2.15 |
+| Mindestversion | Home Assistant 2024.11 |
+| Mehrere Server | ja, ein Konfigurationseintrag pro Server |
+
+<a id="de-inhalt"></a>
+## Inhalt
+
+1. [Überblick](#de-ueberblick)
+2. [Funktionen](#de-funktionen)
+3. [Voraussetzungen](#de-voraussetzungen)
+4. [Installation](#de-installation)
+   - [Marketplace](#de-marketplace)
+   - [HACS (Legacy)](#de-hacs)
+   - [Manuell](#de-manuell)
+5. [Einrichtung](#de-einrichtung)
+6. [Optionen](#de-optionen)
+7. [Entitäten](#de-entitaeten)
+8. [Dienste](#de-dienste)
+9. [Fehlerbehebung](#de-fehlerbehebung)
+10. [Sicherheit](#de-sicherheit)
+
+<a id="de-ueberblick"></a>
+## Überblick
+
+KeyHelp verwaltet Hosting-Server, Kundenkonten, Domains, E-Mail, Datenbanken und weitere Ressourcen. Diese Integration liest die wichtigsten Kennzahlen über die API und aktualisiert sie in festen Intervallen. Schreibende Aktionen sind auf wenige, explizit aufgerufene Dienste beschränkt.
+
+Die Integration legt ein Gerät für den Server an. Optional wird für jedes Kundenkonto ein eigenes Untergerät mit den jeweiligen Auslastungswerten erzeugt.
+
+<a id="de-funktionen"></a>
 ## Funktionen
 
-**Server**
+### Server
 
-- Laufzeit, Last (1/5/15 Minuten und Prozent), Prozesse, E-Mails in der Warteschlange
-- Speicher, Inodes und Swap (belegt, frei, Prozent)
-- Zähler: Administratoren, Kunden, Domains, Subdomains, E-Mail-Konten, E-Mail-Adressen,
-  E-Mail-Weiterleitungen, Datenbanken, FTP-Benutzer, Cronjobs
+- Laufzeit, Last (1/5/15 Minuten und Prozent), Prozesse und E-Mails in der Warteschlange
+- Speicher, Inodes und Swap (belegt, frei und Prozent)
+- Zähler für Administratoren, Kunden, Domains, Subdomains, E-Mail-Konten, E-Mail-Adressen, E-Mail-Weiterleitungen, Datenbanken, FTP-Benutzer und Cronjobs
 - Belegter Speicher und Traffic des laufenden Monats
 - Verfügbare Updates und Sicherheitsupdates
 - Versionen von KeyHelp, PHP, Datenbank und Kernel (diagnostisch)
 
-**Binärsensoren**: Neustart erforderlich, Betriebssystem veraltet, KeyHelp Pro, API erreichbar
+### Kundenkonten
 
-**Kundenkonten** (optional, pro Konto ein Untergerät)
+Die Kundenüberwachung ist optional und standardmäßig aktiviert.
 
-- Status (`okay`, `error`, `config_new`, `config_update`; Statuscode `0` erscheint als
-  unbekannt) und Sperre
-- Auslastung von Speicherplatz, Dateien, Traffic, Domains, Subdomains, E-Mail-Konten,
-  E-Mail-Adressen, E-Mail-Weiterleitungen, Datenbanken, FTP-Benutzern und Cronjobs
-  – mit Limit (`max`) und Prozentwert (`percent`) als Attribute, beim Traffic zusätzlich
-  die Aufteilung nach HTTP, FTP, POP3, IMAP und SMTP
+- Status (`okay`, `error`, `config_new`, `config_update`) und Sperrstatus
+- Auslastung von Speicherplatz, Dateien, Traffic, Domains, Subdomains, E-Mail-Konten, E-Mail-Adressen, E-Mail-Weiterleitungen, Datenbanken, FTP-Benutzern und Cronjobs
+- Attribute `max` und `percent` pro Ressource; beim Traffic zusätzlich die Aufteilung nach HTTP, FTP, POP3, IMAP und SMTP
 
-**Betrieb**
+### Betrieb
 
 - Status, Fortschritt und Endzeit der letzten Sicherung
 - Fehlgeschlagene Sicherungen der letzten 24 Stunden
 - Gesperrte IP-Adressen inklusive Liste als Attribut
 
+### Binärsensoren
+
+- Neustart erforderlich
+- Betriebssystem veraltet
+- KeyHelp Pro aktiv
+- API erreichbar
+
+<a id="de-voraussetzungen"></a>
 ## Voraussetzungen
 
-- Home Assistant 2024.11 oder neuer (getestet mit 2024.11.3, 2026.2.3 und 2026.11.3)
-- KeyHelp-Server mit aktivierter API (v2) und einem API-Schlüssel
+| Voraussetzung | Details |
+| --- | --- |
+| Home Assistant | 2024.11 oder neuer; getestet mit 2024.11.3, 2026.2.3 und 2026.11.3 |
+| KeyHelp | API v2 aktiviert und ein gültiger API-Schlüssel |
+| Netzwerk | Home Assistant erreicht den KeyHelp-Server; HTTPS wird empfohlen |
+| Berechtigungen | Der Schlüssel darf die benötigten Lese- und Dienst-Endpunkte verwenden |
 
-> **Begriffe:** Seit Home Assistant 2026.11 heißt HACS **Marketplace**; seit Home Assistant
-> 2026.2 heißen Add-ons **Apps**. Die Metadatendatei `hacs.json` behält ihren Namen.
+Besonders empfohlen:
 
+- API-Zugriff in KeyHelp auf die IP-Adresse von Home Assistant beschränken.
+- Einen eigenen API-Schlüssel nur für Home Assistant verwenden.
+- HTTPS mit einem gültigen Zertifikat einsetzen.
+
+<a id="de-installation"></a>
 ## Installation
 
-### Über den Marketplace (ab Home Assistant 2026.11)
+<a id="de-marketplace"></a>
+### Marketplace
 
-Der Marketplace löst HACS ab und ist bereits in Home Assistant enthalten.
+Ab Home Assistant 2026.11 löst der **Marketplace** HACS als zentrale Installationsquelle ab.
 
 1. **Einstellungen → Marketplace** öffnen.
 2. Oben rechts **Add from link** wählen.
-3. Die GitHub-URL dieses Repositories als vollständige URL oder als `owner/repository`
-   eintragen; falls nötig GitHub verbinden und als Typ **Integration** wählen.
-4. Repository öffnen, **KeyHelp** installieren und Home Assistant neu starten.
+3. Die GitHub-URL des Repositories als vollständige URL oder als `owner/repository` eintragen; bei Bedarf GitHub verbinden und als Typ **Integration** wählen.
+4. Das Repository öffnen, **KeyHelp** installieren und Home Assistant neu starten.
 
-> Der Marketplace akzeptiert nur **öffentliche** GitHub-Repositories und verwendet
-> weiterhin die Metadatendatei `hacs.json`. Solange dieses Repository privat ist, ist die
-> Marketplace-Installation nicht möglich; nutze in diesem Fall die manuelle Installation.
+<a id="de-hacs"></a>
+### HACS (Legacy)
 
-### Über HACS (bis Home Assistant 2026.10)
+Für Home Assistant bis 2026.10:
 
-1. HACS öffnen → **Integrationen** → Menü (⋮) → **Benutzerdefinierte Repositories**
-2. URL dieses Repositories eintragen, Kategorie **Integration** wählen
-3. **KeyHelp** installieren und Home Assistant neu starten
+1. HACS öffnen und **Integrationen** auswählen.
+2. Über das Menü **Benutzerdefinierte Repositories** öffnen.
+3. Die Repository-URL eintragen und die Kategorie **Integration** wählen.
+4. **KeyHelp** installieren und Home Assistant neu starten.
 
+<a id="de-manuell"></a>
 ### Manuell
 
-Den Ordner `custom_components/keyhelp` nach `/config/custom_components/keyhelp` kopieren und
-Home Assistant neu starten.
+1. Den Ordner `custom_components/keyhelp` nach `/config/custom_components/keyhelp` kopieren.
+2. Home Assistant neu starten.
 
+> [!TIP]
+> Nach jeder Installationsvariante muss Home Assistant neu gestartet werden, damit die Integration geladen wird.
+
+<a id="de-einrichtung"></a>
 ## Einrichtung
 
-1. In KeyHelp die API aktivieren: **Adminbereich → Konfiguration → API** und einen
-   API-Schlüssel anlegen. Optional die IP-Adresse von Home Assistant als Beschränkung setzen.
-2. In Home Assistant: **Einstellungen → Geräte & Dienste → Integration hinzufügen → KeyHelp**.
-3. Host, API-Schlüssel und die SSL-Prüfung angeben.
+1. In KeyHelp die API aktivieren: **Adminbereich → Konfiguration → API**. Einen API-Schlüssel anlegen und optional die IP-Adresse von Home Assistant freigeben.
+2. In Home Assistant **Einstellungen → Geräte & Dienste → Integration hinzufügen → KeyHelp** öffnen.
+3. Die Verbindungsdaten eingeben und speichern.
 
-Hinweise:
+| Feld | Bedeutung |
+| --- | --- |
+| Host | Hostname oder URL des KeyHelp-Servers, z. B. `panel.example.com`, `https://panel.example.com:8443` oder `http://192.0.2.10` |
+| API-Schlüssel | Der in KeyHelp erzeugte Schlüssel; das Feld ist maskiert |
+| SSL-Zertifikat prüfen | Standardmäßig aktiv; nur bei einem vertrauenswürdigen, selbstsignierten Zertifikat deaktivieren |
 
-- Der Host darf ohne Schema angegeben werden, `https://` und `/api/v2` werden ergänzt
-  (`panel.example.com`, `https://panel.example.com:8443`, ...).
-- Bei einem selbstsignierten Zertifikat die SSL-Prüfung deaktivieren. HTTP überträgt den
-  API-Schlüssel unverschlüsselt und sollte nur in einem vertrauenswürdigen Netz verwendet werden.
-- `401` bedeutet ein ungültiger Schlüssel, `403` eine nicht freigegebene IP-Adresse.
-- Während eines Webserver-Reloads antwortet die API mit `500`, `502` oder `503`. Die
-  Integration wiederholt lesende und idempotente Anfragen (GET, PUT, DELETE) automatisch
-  nach einer und nach drei Sekunden. Ein POST (z. B. Neustart) wird nie wiederholt.
+Der Host darf ohne Schema eingegeben werden. `https://` und der API-Pfad `/api/v2` werden automatisch ergänzt. Zugangsdaten in der Host-URL werden abgelehnt.
 
+> [!WARNING]
+> HTTP überträgt den API-Schlüssel unverschlüsselt. Verwende HTTP nur in einem vertrauenswürdigen, isolierten Netz.
+
+Beim späteren Ändern der Verbindung über **Konfigurieren** bleibt der gespeicherte API-Schlüssel erhalten, wenn das Schlüsselfeld leer bleibt.
+
+<a id="de-optionen"></a>
 ## Optionen
 
-| Option | Standard | Bereich | Bedeutung |
-| --- | --- | --- | --- |
-| Abfrageintervall Server | 60 s | 30–600 | Serverinformationen |
-| Kundenkonten überwachen | an | – | legt je Konto ein Gerät an |
-| Abfrageintervall Kunden | 300 s | 60–3600 | Kunden und deren Auslastung |
-| Abfrageintervall Traffic | 900 s | 60–86400 | Traffic-Statistik je Kunde |
-| Sicherungsvorgänge überwachen | an | – | Sicherungsstatus und -fortschritt |
-| Gesperrte IP-Adressen überwachen | an | – | Fail2Ban-Sperren |
+Die Optionen lassen sich über **Einstellungen → Geräte & Dienste → KeyHelp → Konfigurieren** anpassen. Änderungen werden nach dem Speichern automatisch übernommen.
 
-Änderungen an den Optionen laden den Eintrag automatisch neu.
+| Option | Standard | Bereich | Beschreibung |
+| --- | ---: | ---: | --- |
+| Server-Intervall | 60 s | 30–600 s | Aktualisierung der Serverdaten |
+| Kundenüberwachung | an | – | Kundenkonten und deren Auslastung erfassen |
+| Kunden-Intervall | 300 s | 60–3600 s | Aktualisierung der Kundendaten |
+| Traffic-Intervall | 900 s | 60–86400 s | Aktualisierung der Traffic-Aufteilung pro Kunde |
+| Sicherungen | an | – | Status und Fehler der letzten Sicherungen erfassen |
+| Fail2Ban | an | – | Gesperrte IP-Adressen erfassen |
 
-Ist **Kundenkonten überwachen** aus, entfernt die Integration die Client-Geräte samt Entitäten.
-Beim Ausschalten fragt sie, ob der Zustandsverlauf der Kunden-Entitäten gelöscht werden soll.
-Beim erneuten Einschalten fragt sie, ob der vorhandene Verlauf fortgesetzt werden soll; bei
-„Nein“ erhalten die Entitäten neue Entity-IDs (`_2`, `_3`, …) und der Verlauf beginnt neu.
+### Verlauf beim Deaktivieren der Kundenüberwachung
 
+Beim Deaktivieren fragt Home Assistant, ob der Verlauf der Kundenentitäten gelöscht werden soll.
+
+- **Verlauf löschen:** Die alten Messwerte werden entfernt. Das kann nicht rückgängig gemacht werden.
+- **Verlauf behalten:** Die Entitäten werden entfernt, die Historie bleibt zunächst erhalten.
+- Beim späteren Reaktivieren kann die bisherige Historie fortgesetzt werden. Wird sie nicht fortgesetzt, vergibt die Integration neue Entity-IDs, damit alte und neue Messwerte nicht vermischt werden.
+
+<a id="de-entitaeten"></a>
+## Entitäten
+
+| Bereich | Entitäten | Hinweise |
+| --- | --- | --- |
+| Server | Laufzeit, Last, Prozesse, Warteschlange, Speicher, Inodes, Swap, Ressourcenzähler, Traffic, Updates, Versionen | Werte teilweise nur verfügbar, wenn die API sie liefert |
+| Binärsensoren | Neustart erforderlich, Betriebssystem veraltet, KeyHelp Pro, API erreichbar | Statuswerte werden direkt aus der API abgeleitet |
+| Kunden | Status, Sperre und Auslastung pro Ressource | Ein Untergerät pro Kundenkonto; Attribute enthalten Limit und Prozentwert |
+| Betrieb | Letzte Sicherung, fehlgeschlagene Sicherungen, gesperrte IPs | Liste der gesperrten IPs als Attribut |
+
+Die genaue Anzahl der Entitäten hängt von den gelieferten API-Daten und den aktivierten Optionen ab. Client-Entitäten erscheinen erst, nachdem die Kundenüberwachung aktiviert und der erste Abruf abgeschlossen ist.
+
+<a id="de-dienste"></a>
 ## Dienste
 
-Alle Dienste sind Administratoren vorbehalten. Automatisierungen ohne Benutzerkontext
-(z. B. zeitgesteuerte Automationen) bleiben davon unberührt.
-
-| Dienst | Feld | Beschreibung |
+| Dienst | Zweck | Felder |
 | --- | --- | --- |
-| `keyhelp.reboot_server` | – | Startet den Server nach vier Sekunden neu |
-| `keyhelp.unban_ip` | `ip` | Entfernt eine IP-Adresse aus allen Fail2Ban-Jails |
-| `keyhelp.create_login_url` | `client` | Erzeugt eine 60 Minuten gültige Anmelde-URL |
-| `keyhelp.set_client_suspended` | `client`, `suspended` | Sperrt ein Kundenkonto oder hebt die Sperre auf |
+| `keyhelp.reboot_server` | Startet den KeyHelp-Server nach vier Sekunden neu | `config_entry` (optional) |
+| `keyhelp.unban_ip` | Entfernt eine IP-Adresse aus allen Fail2Ban-Jails | `ip`, `config_entry` (optional) |
+| `keyhelp.create_login_url` | Erzeugt eine 60 Minuten gültige Anmelde-URL für ein Kundenkonto | `client` (ID oder Benutzername), `config_entry` (optional) |
+| `keyhelp.set_client_suspended` | Sperrt ein Kundenkonto oder hebt die Sperre auf | `client`, `suspended`, `config_entry` (optional) |
 
-`client` akzeptiert die Kunden-ID oder den Benutzernamen. Sind mehrere KeyHelp-Server
-eingerichtet, muss `config_entry` angegeben werden.
+`config_entry` ist nur nötig, wenn mehrere KeyHelp-Server eingerichtet sind. Ohne Angabe verwendet die Integration den einzigen geladenen Eintrag.
 
-Beispiel:
+### Beispiele
+
+IP-Adresse entsperren:
+
+```yaml
+service: keyhelp.unban_ip
+data:
+  ip: "203.0.113.7"
+```
+
+Anmelde-URL erzeugen:
 
 ```yaml
 service: keyhelp.create_login_url
@@ -129,69 +206,302 @@ data:
 response_variable: login
 ```
 
-Mit mehreren KeyHelp-Servern:
+Die Antwort enthält `login.url`. Anmelde-URLs sind zeitlich begrenzte Trägertokens und sollten nicht gespeichert oder weitergegeben werden.
+
+Kundenkonto sperren:
+
+```yaml
+service: keyhelp.set_client_suspended
+data:
+  client: "mustermann"
+  suspended: true
+```
+
+> [!WARNING]
+> `keyhelp.reboot_server` startet den Server neu und unterbricht laufende Dienste. Der Dienst ist administrativen Benutzern vorbehalten. Prüfe vor dem Aufruf, ob ein Neustart wirklich erforderlich ist.
+
+<a id="de-fehlerbehebung"></a>
+## Fehlerbehebung
+
+| Problem | Mögliche Ursache | Lösung |
+| --- | --- | --- |
+| `invalid_auth` oder HTTP 401 | API-Schlüssel ungültig, abgelaufen oder widerrufen | Schlüssel in KeyHelp prüfen und neu eingeben |
+| `ip_not_allowed` oder HTTP 403 | IP-Adresse von Home Assistant ist nicht freigegeben | Freigabe in KeyHelp anpassen |
+| `cannot_connect` | Host, Port, Firewall oder Netzwerk falsch | Host und Erreichbarkeit prüfen; API-Pfad wird automatisch ergänzt |
+| Zertifikatsfehler | Selbstsigniertes oder unbekanntes Zertifikat | CA installieren oder SSL-Prüfung nur bei vertrauenswürdigem Server deaktivieren |
+| HTTP 500 während eines Webserver-Reloads | KeyHelp ist kurzzeitig nicht verfügbar | Einige Minuten warten; die Integration versucht es erneut |
+| Keine Kundenentitäten | Kundenüberwachung deaktiviert oder erster Abruf noch nicht abgeschlossen | Option aktivieren und Aktualisierung abwarten |
+| Dienst meldet „Multiple KeyHelp config entries“ | Mehrere Server sind eingerichtet | `config_entry` im Dienstaufruf angeben |
+| Wert `unbekannt` bei einem Kundenstatus | Die API liefert Statuscode `0` | Kein Fehler der Integration; Status ist serverseitig unbekannt |
+
+Weitere Details stehen in den Home-Assistant-Protokollen unter **Einstellungen → System → Protokolle**.
+
+<a id="de-sicherheit"></a>
+## Sicherheit
+
+- Der API-Schlüssel ist ein Geheimnis. Er wird maskiert eingegeben und nicht im Formular vorausgefüllt.
+- HTTPS schützt den Schlüssel auf dem Transportweg. HTTP nur in einem vertrauenswürdigen Netz verwenden.
+- Den Schlüssel in KeyHelp auf die IP-Adresse von Home Assistant beschränken.
+- Home-Assistant-Backups und `.storage` enthalten den Schlüssel im Klartext. Entsprechend schützen.
+- Diagnosedaten können Personen- und Betriebsdaten enthalten; nur bewusst weitergeben.
+- Anmelde-URLs sind zeitlich begrenzte Trägertokens: nicht persistieren und nicht breit verteilen.
+- Der Neustart-Dienst ist destruktiv und sollte nicht ungeprüft automatisiert werden.
+
+Die vollständige Analyse, behobene Befunde und verbleibende Risiken stehen im [Sicherheitsaudit](SECURITY_AUDIT.md).
+
+---
+
+<a id="en"></a>
+# KeyHelp Integration for Home Assistant
+
+[Deutsch](#de) | **English**
+
+This integration connects Home Assistant to a [KeyHelp](https://www.keyhelp.de) server and exposes server, client and operations data as entities. Communication is local only through the KeyHelp REST API v2.15, with no cloud service and no additional Python dependencies.
+
+> [!NOTE]
+> This is a community project and not an official part of KeyHelp or Home Assistant.
+
+| Property | Value |
+| --- | --- |
+| Integration type | Hub |
+| Data retrieval | Local polling |
+| API | KeyHelp REST API v2.15 |
+| Minimum version | Home Assistant 2024.11 |
+| Multiple servers | Yes, one config entry per server |
+
+<a id="en-toc"></a>
+## Table of Contents
+
+1. [Overview](#en-overview)
+2. [Features](#en-features)
+3. [Requirements](#en-requirements)
+4. [Installation](#en-installation)
+   - [Marketplace](#en-marketplace)
+   - [HACS (legacy)](#en-hacs)
+   - [Manual](#en-manual)
+5. [Setup](#en-setup)
+6. [Options](#en-options)
+7. [Entities](#en-entities)
+8. [Services](#en-services)
+9. [Troubleshooting](#en-troubleshooting)
+10. [Security](#en-security)
+
+<a id="en-overview"></a>
+## Overview
+
+KeyHelp manages hosting servers, client accounts, domains, email, databases and other resources. This integration reads the most important metrics through the API and refreshes them at fixed intervals. Write actions are limited to a few services that must be called explicitly.
+
+The integration creates one device for the server. If client monitoring is enabled, each client account gets its own child device with its utilisation values.
+
+<a id="en-features"></a>
+## Features
+
+### Server
+
+- Uptime, load (1/5/15 minutes and percent), processes and queued email
+- Memory, inodes and swap (used, free and percent)
+- Counters for administrators, clients, domains, subdomains, email accounts, email addresses, email forwardings, databases, FTP users and cron jobs
+- Used disk space and traffic for the current month
+- Available updates and security updates
+- KeyHelp, PHP, database and kernel versions (diagnostic)
+
+### Client accounts
+
+Client monitoring is optional and enabled by default.
+
+- Status (`okay`, `error`, `config_new`, `config_update`) and suspension state
+- Utilisation of disk space, files, traffic, domains, subdomains, email accounts, email addresses, email forwardings, databases, FTP users and cron jobs
+- `max` and `percent` attributes per resource; traffic also includes the split by HTTP, FTP, POP3, IMAP and SMTP
+
+### Operations
+
+- Status, progress and end time of the most recent backup
+- Failed backups within the last 24 hours
+- Banned IP addresses, including the list as an attribute
+
+### Binary sensors
+
+- Reboot required
+- Operating system end of life
+- KeyHelp Pro active
+- API reachable
+
+<a id="en-requirements"></a>
+## Requirements
+
+| Requirement | Details |
+| --- | --- |
+| Home Assistant | 2024.11 or newer; tested with 2024.11.3, 2026.2.3 and 2026.11.3 |
+| KeyHelp | API v2 enabled and a valid API key |
+| Network | Home Assistant can reach the KeyHelp server; HTTPS is recommended |
+| Permissions | The key may use the required read and service endpoints |
+
+Recommended:
+
+- Restrict API access in KeyHelp to the IP address of Home Assistant.
+- Use a dedicated API key for Home Assistant only.
+- Use HTTPS with a valid certificate.
+
+<a id="en-installation"></a>
+## Installation
+
+<a id="en-marketplace"></a>
+### Marketplace
+
+From Home Assistant 2026.11, the **Marketplace** replaces HACS as the central installation source.
+
+1. Open **Settings → Marketplace**.
+2. Select **Add from link** in the top right corner.
+3. Enter the GitHub URL of the repository as a full URL or as `owner/repository`; connect GitHub if needed and choose **Integration** as the type.
+4. Open the repository, install **KeyHelp** and restart Home Assistant.
+
+<a id="en-hacs"></a>
+### HACS (legacy)
+
+For Home Assistant up to 2026.10:
+
+1. Open HACS and select **Integrations**.
+2. Open **Custom repositories** from the menu.
+3. Enter the repository URL and choose the **Integration** category.
+4. Install **KeyHelp** and restart Home Assistant.
+
+<a id="en-manual"></a>
+### Manual
+
+1. Copy the `custom_components/keyhelp` folder to `/config/custom_components/keyhelp`.
+2. Restart Home Assistant.
+
+> [!TIP]
+> Home Assistant must be restarted after any installation method so that the integration is loaded.
+
+<a id="en-setup"></a>
+## Setup
+
+1. In KeyHelp, enable the API: **Admin area → Configuration → API**. Create an API key and optionally allow the IP address of Home Assistant.
+2. In Home Assistant, open **Settings → Devices & services → Add integration → KeyHelp**.
+3. Enter the connection details and save.
+
+| Field | Description |
+| --- | --- |
+| Host | Hostname or URL of the KeyHelp server, e.g. `panel.example.com`, `https://panel.example.com:8443` or `http://192.0.2.10` |
+| API key | The key created in KeyHelp; the field is masked |
+| Verify SSL certificate | Enabled by default; disable only for a trusted, self-signed certificate |
+
+The host may be entered without a scheme. `https://` and the API path `/api/v2` are added automatically. Credentials in the host URL are rejected.
+
+> [!WARNING]
+> HTTP sends the API key unencrypted. Use HTTP only on a trusted, isolated network.
+
+When changing the connection later through **Configure**, the stored API key is kept if the key field is left blank.
+
+<a id="en-options"></a>
+## Options
+
+Options are available under **Settings → Devices & services → KeyHelp → Configure**. Changes are applied automatically after saving.
+
+| Option | Default | Range | Description |
+| --- | ---: | ---: | --- |
+| Server interval | 60 s | 30–600 s | Refresh interval for server data |
+| Client monitoring | on | – | Collect client accounts and their utilisation |
+| Client interval | 300 s | 60–3600 s | Refresh interval for client data |
+| Traffic interval | 900 s | 60–86400 s | Refresh interval for per-client traffic breakdown |
+| Backups | on | – | Collect status and failures of recent backups |
+| Fail2Ban | on | – | Collect banned IP addresses |
+
+### History when disabling client monitoring
+
+When client monitoring is disabled, Home Assistant asks whether the history of the client entities should be deleted.
+
+- **Delete history:** Removes the old measurements. This cannot be undone.
+- **Keep history:** The entities are removed, but their history is retained for now.
+- If client monitoring is enabled again later, the existing history can be continued. If it is not continued, the integration assigns new entity IDs so old and new measurements are not mixed.
+
+<a id="en-entities"></a>
+## Entities
+
+| Area | Entities | Notes |
+| --- | --- | --- |
+| Server | Uptime, load, processes, queue, memory, inodes, swap, resource counters, traffic, updates, versions | Some values are available only when the API provides them |
+| Binary sensors | Reboot required, operating system end of life, KeyHelp Pro, API reachable | States are derived directly from API data |
+| Clients | Status, suspension and utilisation per resource | One child device per client account; attributes include limit and percentage |
+| Operations | Latest backup, failed backups, banned IPs | The banned IP list is exposed as an attribute |
+
+The exact number of entities depends on the API data and enabled options. Client entities appear only after client monitoring is enabled and the first refresh has completed.
+
+<a id="en-services"></a>
+## Services
+
+| Service | Purpose | Fields |
+| --- | --- | --- |
+| `keyhelp.reboot_server` | Reboots the KeyHelp server after four seconds | `config_entry` (optional) |
+| `keyhelp.unban_ip` | Removes an IP address from all Fail2Ban jails | `ip`, `config_entry` (optional) |
+| `keyhelp.create_login_url` | Creates a login URL for a client account, valid for 60 minutes | `client` (ID or username), `config_entry` (optional) |
+| `keyhelp.set_client_suspended` | Suspends or unsuspends a client account | `client`, `suspended`, `config_entry` (optional) |
+
+`config_entry` is required only when multiple KeyHelp servers are configured. Without it, the integration uses the only loaded entry.
+
+### Examples
+
+Unban an IP address:
 
 ```yaml
 service: keyhelp.unban_ip
 data:
-  config_entry: 01JXXXXXXXXXXXXXXX
   ip: "203.0.113.7"
 ```
 
-## Entitäten
+Create a login URL:
 
-Die Entitäten des Servers gehören zum Gerät `KeyHelp <Hostname>`. Kundenkonten erscheinen als
-Untergeräte mit dem Benutzernamen als Gerätenamen und sind über das Gerät des Servers
-verknüpft. Neue Kundenkonten erhalten ihre Entitäten automatisch beim nächsten Abruf.
-
-## Fehlerbehebung
-
-- **`cannot_connect`**: Host, Port und Firewall prüfen. Die API erwartet HTTPS.
-- **`invalid_auth`**: Schlüssel in KeyHelp neu erzeugen und über die Reparatur-Aufforderung
-  in Home Assistant eintragen.
-- **`ip_not_allowed`**: Die IP-Beschränkung des Schlüssels um die IP-Adresse von Home Assistant
-  erweitern (oder die Beschränkung entfernen).
-
-## Sicherheit
-
-Der API-Schlüssel liegt im Klartext in der HA-Konfiguration (HA-Standard) und wird nur per
-HTTPS-Header übertragen. Die TLS-Prüfung sollte aktiv bleiben; HTTP ist nur in vertrauenswürdigen
-Netzen sinnvoll, die Integration warnt beim Start davor. Der gespeicherte Schlüssel wird nicht in
-Formulare vorausgefüllt; beim Umkonfigurieren bedeutet ein leeres API-Key-Feld, dass der bestehende
-Schlüssel beibehalten wird. HTTP-Weiterleitungen werden nicht verfolgt, damit der Schlüssel nicht
-an ein anderes Ziel gelangen kann. Alle Dienste sind Administratoren vorbehalten; Aufrufe ohne
-Benutzerkontext (Automationen) bleiben erlaubt.
-
-Diagnosedateien enthalten personenbezogene Kundendaten (Benutzername, ggf. Name/E-Mail,
-Statistiken, Traffic). Sie sind für den Support gedacht und sollten nur mit passendem
-Empfängerkreis geteilt werden. Von `keyhelp.create_login_url` erzeugte Anmelde-URLs sind
-zeitlich begrenzte Trägertokens: nicht persistieren und nicht breit verteilen.
-
-Details, Restrisiken und Empfehlungen: [SECURITY_AUDIT.md](SECURITY_AUDIT.md).
-
-## Mitwirken
-
-Die Tests nutzen `pytest` und `pytest-homeassistant-custom-component`:
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements_test.txt
-pytest
+```yaml
+service: keyhelp.create_login_url
+data:
+  client: "mustermann"
+response_variable: login
 ```
 
-Unter Windows benötigen die Home-Assistant-Testwerkzeuge zwei kleine POSIX-Shims (`fcntl`,
-`resource`) sowie ein entschärftes Socket-Blocking; beides liegt lokal in `.testshims/` (nicht
-Teil des Repositories):
+The response contains `login.url`. Login URLs are time-limited bearer tokens and should not be stored or shared.
 
-```powershell
-$env:PYTHONPATH = ".testshims;$PWD"
-$env:TEMP = "$PWD\.tmp"
-.venv313\Scripts\python.exe -m pytest -q
+Suspend a client account:
+
+```yaml
+service: keyhelp.set_client_suspended
+data:
+  client: "mustermann"
+  suspended: true
 ```
 
-Auf Linux, macOS und WSL laufen die Tests ohne diese Anpassungen.
+> [!WARNING]
+> `keyhelp.reboot_server` reboots the server and interrupts running services. The service is restricted to administrative users. Verify that a reboot is really required before calling it.
+
+<a id="en-troubleshooting"></a>
+## Troubleshooting
+
+| Problem | Possible cause | Solution |
+| --- | --- | --- |
+| `invalid_auth` or HTTP 401 | API key invalid, expired or revoked | Check the key in KeyHelp and enter it again |
+| `ip_not_allowed` or HTTP 403 | The Home Assistant IP address is not allowed | Adjust the allowlist in KeyHelp |
+| `cannot_connect` | Wrong host, port, firewall or network | Check the host and connectivity; the API path is added automatically |
+| Certificate error | Self-signed or unknown certificate | Install the CA or disable SSL verification only for a trusted server |
+| HTTP 500 during a web server reload | KeyHelp is temporarily unavailable | Wait a few minutes; the integration retries |
+| No client entities | Client monitoring disabled or first refresh not finished | Enable the option and wait for the refresh |
+| Service reports “Multiple KeyHelp config entries” | Multiple servers are configured | Pass `config_entry` in the service call |
+| Client status is `unknown` | The API returns status code `0` | Not an integration error; the status is unknown on the server |
+
+More details are available in the Home Assistant logs under **Settings → System → Logs**.
+
+<a id="en-security"></a>
+## Security
+
+- The API key is a secret. It is entered in a masked field and is never prefilled.
+- HTTPS protects the key in transit. Use HTTP only on a trusted network.
+- Restrict the key in KeyHelp to the IP address of Home Assistant.
+- Home Assistant backups and `.storage` contain the key in plain text. Protect them accordingly.
+- Diagnostics may contain personal and operational data; share them deliberately.
+- Login URLs are time-limited bearer tokens: do not persist or widely distribute them.
+- The reboot service is destructive and should not be automated without review.
+
+The full analysis, fixed findings and remaining risks are documented in the [security audit](SECURITY_AUDIT.md).
 
 ---
 
-Created in DeepAI Code.
+[Back to top](#de)
