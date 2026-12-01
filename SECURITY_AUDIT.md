@@ -7,8 +7,8 @@ Koordinatoren, Sensoren, Dienste, Registry-/Verlaufslogik, Diagnose sowie Manife
 Übersetzungen.  
 **Prüfumgebung:** Home Assistant 2026.11.3 (Supervised, Produktivsystem) und lokal
 Home Assistant 2026.2.3 mit Python 3.13.18.  
-**Art der Prüfung:** Quellcode- und Konfigurationsanalyse, automatisierte Tests, Dependency- und
-manuelle Secret-Prüfung, read-only Live-Prüfung. Kein Penetrationstest, kein Audit des KeyHelp-Servers,
+**Art der Prüfung:** Quellcode- und Konfigurationsanalyse, automatisierte Tests,
+Dependency-Prüfung und manuelle Secret-Prüfung, read-only Live-Prüfung. Kein Penetrationstest, kein Audit des KeyHelp-Servers,
 der Home-Assistant-Installation oder des Netzwerks.
 
 > **Produktivschutz:** Während dieser Prüfung wurden am Live-System ausschließlich lesende
