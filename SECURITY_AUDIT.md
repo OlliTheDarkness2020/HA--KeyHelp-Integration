@@ -1,7 +1,7 @@
 # Sicherheitsaudit – KeyHelp-Integration für Home Assistant
 
 **Stand:** 1. Dezember 2026  
-**Geprüfter Code:** `e951e35` auf `main` (Version 0.1.0)  
+**Geprüfter Code:** `2916359` auf `main` (Version 0.1.0; Sicherheitsnachbesserung auf Basis `e951e35`)  
 **Prüfgegenstand:** `custom_components/keyhelp` vollständig: API-Client, Config- und Options-Flow,
 Koordinatoren, Sensoren, Dienste, Registry-/Verlaufslogik, Diagnose sowie Manifest und
 Übersetzungen.  
@@ -26,13 +26,16 @@ nicht und redigiert bekannte Secrets in der Diagnose. Die zwei mittleren Risiken
 API-Schlüssel im Ruhezustand und die bewusst abschaltbare TLS-Prüfung; beide sind für ein
 Selfhosting-Produkt dokumentiert und nur durch Administratoren beeinflussbar.
 
-Neu gegenüber dem alten Audit sind insbesondere drei konkrete Befunde: Der gespeicherte
-API-Schlüssel wird im Reconfigure-Formular vorausgefüllt und in allen Formularen unmaskiert
-angezeigt (N-1), der `X-API-Key`-Header wird bei einem Cross-Origin-Redirect nicht entfernt
-(N-6), und eine fehlgeschlagene Verlaufslöschung wird dem Benutzer nicht gemeldet (N-8).
-Hinzu kommen funktionale Randbefunde in den englischen Übersetzungen und in der
-Dienst-Auflösung. Keiner dieser Punkte ermöglicht einem Nicht-Administrator den Zugriff auf
-den KeyHelp-Server.
+Gegenüber dem alten Audit wurden drei konkrete Befunde neu aufgenommen und in `2916359`
+behoben: Der gespeicherte API-Schlüssel wurde im Reconfigure-Formular vorausgefüllt und in
+allen Formularen unmaskiert angezeigt (N-1), der `X-API-Key`-Header wurde bei einem
+Cross-Origin-Redirect weitergegeben (N-6), und eine fehlgeschlagene Verlaufslöschung wurde
+dem Benutzer nicht gemeldet (N-8). Die englischen Übersetzungen (F-1) wurden ebenfalls
+vervollständigt. Offen bleiben die funktionalen Randbefunde F-2 bis F-4; keiner davon
+ermöglicht einem Nicht-Administrator den Zugriff auf den KeyHelp-Server.
+
+**Nachbesserung `2916359`:** N-1, N-6, N-8 und F-1 sind behoben und durch neue Tests
+abgedeckt; die Testsuite umfasst jetzt 58 Tests. F-2 bis F-4 bleiben offen.
 
 ### Sicherheitsbefunde
 
@@ -40,21 +43,21 @@ den KeyHelp-Server.
 | --- | --- | --- | --- |
 | M-1 | API-Schlüssel im Klartext in `.storage` und in HA-Backups | Mittel | akzeptiert (HA-Standard), dokumentiert |
 | M-2 | TLS-Prüfung abschaltbar, `http://` erlaubt | Mittel | entschärft: Standard HTTPS, Warnungen; Restrisiko |
-| N-1 | API-Schlüssel wird im Reconfigure-Formular vorausgefüllt und unmaskiert angezeigt | Niedrig | offen |
+| N-1 | API-Schlüssel wird im Reconfigure-Formular vorausgefüllt und unmaskiert angezeigt | Niedrig | **behoben** in `2916359` |
 | N-2 | Frei wählbarer Host einschließlich interner Ziele (SSRF-Fläche) | Niedrig | akzeptiert (nur Admin) |
 | N-3 | Diagnose und IP-Attribute enthalten personenbezogene/operative Daten | Niedrig | akzeptiert (Support-Artefakt) |
 | N-4 | Login-URL ist ein sensibles Trägertoken | Niedrig | akzeptiert (Admin-only, kein Logging) |
 | N-5 | Reboot-Dienst ist destruktiv; Automationen umgehen die Admin-Prüfung | Niedrig | dokumentiert, akzeptiert |
-| N-6 | `X-API-Key` wird bei Cross-Origin-Redirects weitergegeben | Niedrig | offen |
+| N-6 | `X-API-Key` wird bei Cross-Origin-Redirects weitergegeben | Niedrig | **behoben** in `2916359` |
 | N-7 | Antwortgröße ist nicht begrenzt (Speicher-DoS bei kompromittiertem Server) | Niedrig | akzeptiert (vertrauenswürdiger Peer) |
-| N-8 | Fehlgeschlagene Verlaufslöschung wird nur geloggt, nicht gemeldet | Niedrig | offen |
+| N-8 | Fehlgeschlagene Verlaufslöschung wird nur geloggt, nicht gemeldet | Niedrig | **behoben** in `2916359` |
 | I-1 | DELETE wird wiederholt; nach verlorener Antwort kann ein falscher 404-Fehler entstehen | Info | akzeptiert |
 
 ### Funktionale Randbefunde aus der Fehlerprüfung
 
 | ID | Befund | Auswirkung | Status |
 | --- | --- | --- | --- |
-| F-1 | `translations/en.json` ist unvollständig (8 Schlüssel fehlen) | Englische UI zeigt Sicherheitshinweis und Verlaufsdialoge nicht | offen |
+| F-1 | `translations/en.json` ist unvollständig (8 Schlüssel fehlen) | Englische UI zeigt Sicherheitshinweis und Verlaufsdialoge nicht | **behoben** in `2916359` |
 | F-2 | Explizit angegebener, nicht geladener `config_entry` führt zu `AttributeError` | Dienste werfen einen unklaren Fehler statt `ServiceValidationError` | offen |
 | F-3 | Verbindungstest im Config-Flow kann ca. 94 s blockieren | Langsame Einrichtung/Reauth bei unerreichbarem Host | offen, nicht sicherheitskritisch |
 | F-4 | Ungültige Header-Zeichen im API-Schlüssel werden nicht abgefangen | Config-Flow endet mit unerwartetem Fehler | offen, gering |
@@ -118,32 +121,33 @@ unverschlüsselt übertragen wird. Beides erfordert eine bewusste Entscheidung e
 Administrators; Standard sind HTTPS und aktive Prüfung.
 
 **Entschärfung:** Der Start warnt bei `http://` und bei deaktivierter Prüfung
-(`__init__.py:95-103`), der Formularhinweis ist in `strings.json` und Deutsch vorhanden, und
-der README-Abschnitt „Sicherheit“ weist darauf hin. In Englisch fehlt der Formularhinweis
-derzeit (siehe F-1); die Startwarnung ist sprachunabhängig.
+(`__init__.py:95-103`), der Formularhinweis ist in `strings.json`, Deutsch und Englisch
+vorhanden, und der README-Abschnitt „Sicherheit“ weist darauf hin; die Startwarnung ist
+sprachunabhängig.
 
 **Restrisiko:** Ein Administrator kann die Prüfung weiterhin absichtlich abschalten. Das ist
 für selbstsignierte Zertifikate in einem vertrauenswürdigen Netz sinnvoll, bleibt aber ein
 MITM-Risiko. Empfehlung: HTTPS mit aktiver Prüfung beibehalten und nach einer HTTP-Phase den
 Schlüssel rotieren.
 
-### N-1 – API-Schlüssel im Reconfigure-Formular vorausgefüllt und unmaskiert (Niedrig, offen)
+### N-1 – API-Schlüssel im Reconfigure-Formular vorausgefüllt und unmaskiert (Niedrig, behoben)
 
-`_user_schema()` setzt bei vorhandenen Defaults den gespeicherten API-Schlüssel als
-Formular-Default (`config_flow.py:89-90`). `async_step_reconfigure` übergibt `entry.data`
-(`config_flow.py:234`), sodass der **gespeicherte Schlüssel an den Browser** übertragen und im
-Formular angezeigt wird. Das Feld ist in allen Flows als einfacher `str` definiert
-(`config_flow.py:93`, `:204`), nicht als Passwortfeld; der Schlüssel ist damit auch beim
+Bis `e951e35` setzte `_user_schema()` bei vorhandenen Defaults den gespeicherten API-Schlüssel
+als Formular-Default. `async_step_reconfigure` übergab `entry.data`, sodass der **gespeicherte
+Schlüssel an den Browser** übertragen und im Formular angezeigt wurde. Das Feld war in allen
+Flows als einfacher `str` definiert, nicht als Passwortfeld; der Schlüssel war damit auch beim
 Tippen und bei Bildschirmfreigaben sichtbar.
 
-**Auswirkung:** Die Vorausfüllung ist unnötig und erweitert die Angriffsfläche auf
+**Auswirkung:** Die Vorausfüllung war unnötig und erweiterte die Angriffsfläche auf
 Browser-Erweiterungen, XSS in Drittkarten, Bildschirmaufnahmen und versehentliche Übermittlung
 an einen falsch eingetragenen Host. Das setzt Admin-Zugriff oder eine kompromittierte
-Admin-Sitzung voraus und ist deshalb „Niedrig“, aber vermeidbar.
+Admin-Sitzung voraus und war deshalb „Niedrig“, aber vermeidbar.
 
-**Empfehlung:** Keinen Secret-Default übergeben; das Feld leer lassen und bei leerem Feld den
-bestehenden Schlüssel unverändert übernehmen (optional mit Hinweis „leer lassen = unverändert“).
-Zusätzlich `TextSelector(type=PASSWORD)` für alle API-Key-Felder verwenden.
+**Behoben in `2916359`:** Alle API-Key-Felder (Ersteinrichtung, Reauth, Reconfigure) verwenden
+`TextSelector(type=PASSWORD)`. Der gespeicherte Schlüssel wird nie als Default an den Browser
+gegeben; beim Reconfigure ist das Feld optional und ein leeres Feld behält den vorhandenen
+Schlüssel. Ein Hinweis im Formular erklärt das. Tests prüfen Maskierung, fehlende Vorausfüllung
+und die Beibehaltung des Schlüssels.
 
 ### N-2 – Frei wählbarer Host / SSRF-Fläche (Niedrig, akzeptiert)
 
@@ -196,20 +200,22 @@ in Dashboards oder für Nicht-Administratoren auslösbare Automationen einbinden
 wäre ein zusätzliches `confirm: true`-Feld im Schema eine sinnvolle Schutzschicht; das würde
 bestehende Automationen brechen und ist daher eine Produktentscheidung.
 
-### N-6 – `X-API-Key` bei Cross-Origin-Redirects (Niedrig, offen)
+### N-6 – `X-API-Key` bei Cross-Origin-Redirects (Niedrig, behoben)
 
-Der API-Client folgt Redirects mit den aiohttp-Standardeinstellungen (`api.py:137-145`).
-aiohttp entfernt bei einem Wechsel des Origins nur den `Authorization`-Header; eigene Header
-wie `X-API-Key` bleiben erhalten. Antwortet der KeyHelp-Server oder ein vorgelagerter Proxy mit
-einem Redirect auf einen anderen Host, wird der API-Schlüssel dorthin mitgesendet.
+Bis `e951e35` folgte der API-Client Redirects mit den aiohttp-Standardeinstellungen. aiohttp
+entfernt bei einem Wechsel des Origins nur den `Authorization`-Header; eigene Header wie
+`X-API-Key` blieben erhalten. Antwortete der KeyHelp-Server oder ein vorgelagerter Proxy mit
+einem Redirect auf einen anderen Host, wurde der API-Schlüssel dorthin mitgesendet.
 
 **Auswirkung:** Der reguläre KeyHelp-Server besitzt den Schlüssel ohnehin. Das Risiko
-entsteht durch einen kompromittierten oder fehlkonfigurierten Webserver/Proxy, der auf ein
+entstand durch einen kompromittierten oder fehlkonfigurierten Webserver/Proxy, der auf ein
 fremdes Ziel umleitet, sowie bei abgeschalteter TLS-Prüfung durch einen MITM. Die
-Wahrscheinlichkeit ist gering, die Vermeidung aber einfach.
+Wahrscheinlichkeit war gering, die Vermeidung aber einfach.
 
-**Empfehlung:** `allow_redirects=False` setzen und Redirects nur same-origin (oder gar nicht)
-zulassen; alternativ vor dem Folgen den Origin prüfen und den Header entfernen.
+**Behoben in `2916359`:** Der Client setzt `allow_redirects=False`; jede 3xx-Antwort wird als
+`KeyHelpApiError` mit klarer Meldung behandelt, es wird kein Redirect-Ziel kontaktiert. Ein Test
+mit einem 302 auf einen fremden Host prüft, dass die Ziel-URL nicht aufgerufen wird. Die
+Dokumentation weist darauf hin, dass Weiterleitungen nicht verfolgt werden.
 
 ### N-7 – Unbegrenzte Antwortgröße (Niedrig, akzeptiert)
 
@@ -221,19 +227,21 @@ vertrauenswürdiger Peer.
 
 **Empfehlung:** Bei Bedarf `Content-Length` prüfen oder streamend mit einer Obergrenze lesen.
 
-### N-8 – Fehlgeschlagene Verlaufslöschung wird verschluckt (Niedrig, offen)
+### N-8 – Fehlgeschlagene Verlaufslöschung wird verschluckt (Niedrig, behoben)
 
-`async_delete_entity_history` fängt jede Exception und schreibt nur eine Warnung
-(`history.py:20-32`). Der Options-Flow meldet dem Benutzer dennoch Erfolg; die Historien
-können also weiterhin vorhanden sein, obwohl „Verlauf löschen“ bestätigt wurde. Zusätzlich ist
-`async_clear_statistics` fire-and-forget und wird nicht auf Fehler geprüft.
+`async_delete_entity_history` fing jede Exception und schrieb nur eine Warnung. Der
+Options-Flow meldete dem Benutzer dennoch Erfolg; die Historien konnten also weiterhin
+vorhanden sein, obwohl „Verlauf löschen“ bestätigt wurde. Zusätzlich war
+`async_clear_statistics` fire-and-forget und wurde nicht auf Fehler geprüft.
 
 **Auswirkung:** Eine Datenschutz-/Erwartungslücke, kein Zugriffsproblem. Wer den Verlauf
-löschen will, erfährt nicht, dass die Löschung fehlgeschlagen ist.
+löschen wollte, erfuhr nicht, dass die Löschung fehlgeschlagen ist.
 
-**Empfehlung:** Fehler an den Flow zurückgeben (oder eine sichtbare Reparatur-/Persistent-
-Notification erzeugen), Statistiken nach dem Purge verifizieren und die Löschung
-gegebenenfalls wiederholen.
+**Behoben in `2916359`:** Die Funktion gibt jetzt `True`/`False` zurück. Options-Flow und
+Setup erzeugen bei einem Fehler eine Persistent Notification mit stabiler ID und behalten die
+ausstehenden Purge-IDs, sodass der nächste Setup-Lauf die Löschung wiederholt. Bei Erfolg wird
+die Notification entfernt. Der Test deckt den Fehlerfall und das Beibehalten der ausstehenden
+Purge-IDs ab.
 
 ### I-1 – Wiederholung von DELETE (Info, akzeptiert)
 
@@ -249,9 +257,9 @@ Retry-Liste nehmen.
 
 ## 4. Funktionale Randbefunde
 
-### F-1 – Englische Übersetzungen unvollständig (offen)
+### F-1 – Englische Übersetzungen unvollständig (behoben)
 
-Der Schlüsselvergleich zwischen `strings.json` und den Laufzeit-Übersetzungen ergibt für
+Der Schlüsselvergleich zwischen `strings.json` und den Laufzeit-Übersetzungen ergab für
 `translations/de.json` keine Lücke, für `translations/en.json` jedoch acht fehlende Schlüssel:
 
 - `config.step.user.data_description.verify_ssl`
@@ -259,11 +267,13 @@ Der Schlüsselvergleich zwischen `strings.json` und den Laufzeit-Übersetzungen 
 - `options.step.delete_history.title`, `.description`, `.data.delete_history`
 - `options.step.continue_history.title`, `.description`, `.data.continue_history`
 
-Damit fehlt englischsprachigen Installationen der Sicherheitshinweis zur TLS-Prüfung sowie die
-Texte der Verlaufsdialoge. Die deutschen Texte sind vollständig.
+Damit fehlte englischsprachigen Installationen der Sicherheitshinweis zur TLS-Prüfung sowie die
+Texte der Verlaufsdialoge. Die deutschen Texte waren vollständig.
 
-**Empfehlung:** `en.json` mit `strings.json` synchronisieren und einen Test ergänzen, der die
-Schlüsselmengen von `strings.json`, `de.json` und `en.json` vergleicht.
+**Behoben in `2916359`:** `en.json` enthält alle Schlüssel aus `strings.json`, einschließlich des
+neuen Hinweises „Leave empty to keep the current API key.“ für das Reconfigure-Formular. Der
+neue Test `tests/test_translations.py` vergleicht die Schlüsselmengen von `strings.json`,
+`de.json` und `en.json` und verhindert künftige Lücken.
 
 ### F-2 – Dienst mit explizitem, nicht geladenem Eintrag (offen)
 
@@ -301,23 +311,25 @@ Ein solcher Schlüssel führt zu einem unerwarteten Flow-Fehler statt zu `invali
 
 | Prüfung | Ergebnis |
 | --- | --- |
-| Testsuite (`pytest -q`) | **53 passed** in 1,13 s |
+| Testsuite (`pytest -q`) | **58 passed** in 1,43 s |
 | Bytecode-Kompilierung (`compileall`) | ohne Fehler |
 | JSON-Validierung (Manifest, HACS, Strings, Übersetzungen) | 5/5 gültig |
+| Übersetzungs-Parität (`strings.json`, `de.json`, `en.json`) | vollständig, per Test abgesichert |
 | Abhängigkeiten (`pip check`) | keine gebrochenen Anforderungen |
 | Manuelle Secret-Prüfung im Repository | keine echten Schlüssel/Passwörter gefunden |
 | Live-API (read-only) | `/api/` HTTP 200 |
 | Live-Config-Entry | geladen |
 | Live-Entitäten | 40 KeyHelp-Zustände, keine `unavailable` |
 | Live-Dienste | `reboot_server`, `unban_ip`, `create_login_url`, `set_client_suspended` vorhanden |
-| Deployment | 17/17 Dateien hashgleich mit `e951e35` |
+| Deployment | 17/17 Dateien hashgleich mit `e951e35`; Nachbesserung `2916359` **nicht** ausgerollt |
 | `ha core check` | „Command completed successfully“ |
 | Logs | nach der Wiederherstellung keine neuen KeyHelp-Fehler; ältere Timeout-/503-Meldungen stammen aus der externen Ausfallphase |
 
 Die Live-Prüfung hat den KeyHelp-Server nicht verändert. Der produktive Eintrag, seine
 Optionen, Entitäten und Historien wurden nicht angefasst. Der während der Ausfallphase
 notwendige Reload des HA-Eintrags liegt vor diesem Audit und betraf nur Home Assistant, nicht
-den KeyHelp-Server.
+den KeyHelp-Server. Die Nachbesserung `2916359` ist nur im Repository und in der lokalen
+Testsuite verifiziert; ein Deployment nach Live ist bewusst nicht erfolgt.
 
 **Grenzen:** Dieses Audit ist eine statische Prüfung plus Test- und Live-Verifikation. Es
 enthält keinen Penetrationstest, keine Lasttests und keine Prüfung der KeyHelp-Server-
@@ -328,19 +340,15 @@ HA-Administrator oder ein kompromittierter KeyHelp-Server liegt außerhalb des M
 
 ## 6. Empfehlungen (priorisiert)
 
-1. **N-1 beheben:** API-Schlüssel nicht als Formular-Default vorausfüllen und alle
-   API-Key-Felder als Passwortfeld darstellen. Das ist die wirksamste kleine Verbesserung.
-2. **N-6 beheben:** Redirects im API-Client unterbinden oder vor dem Folgen den Origin prüfen
-   und `X-API-Key` entfernen.
-3. **F-1 beheben:** Englische Übersetzungen synchronisieren und einen Paritätstest ergänzen.
-4. **N-8 beheben:** Fehlschläge der Verlaufslöschung sichtbar machen und die Statistik-Löschung
-   verifizieren.
-5. **F-2/F-3/F-4 beheben:** Dienstzustand prüfen, Verbindungstest kürzen, ungültige
+1. **F-2/F-3/F-4 beheben:** Dienstzustand prüfen, Verbindungstest kürzen, ungültige
    Header-Werte abfangen.
-6. **Betrieb:** API-Schlüssel in KeyHelp auf die HA-IP beschränken, HTTPS mit aktiver
+2. **Betrieb:** API-Schlüssel in KeyHelp auf die HA-IP beschränken, HTTPS mit aktiver
    Zertifikatsprüfung verwenden, `.storage` und Backups schützen, Diagnosedateien nur
    zweckgebunden teilen und Reboot-Automationen nicht für Nicht-Administratoren auslösbar
    machen.
+
+Die zuvor empfohlenen Punkte N-1, N-6, N-8 und F-1 sind mit `2916359` umgesetzt und durch
+Tests abgedeckt.
 
 Die mittleren Risiken M-1 und M-2 bleiben bewusst akzeptiert: Sie sind für das
 Config-Entry-Modell von Home Assistant bzw. für selbstsignierte KeyHelp-Zertifikate
@@ -354,9 +362,10 @@ Die Integration ist für den Betrieb durch vertrauenswürdige Home-Assistant-Adm
 geeignet. Es gibt keine kritischen oder hohen Schwachstellen und keine direkte
 Rechteausweitung für normale HA-Benutzer. Die verbleibenden Risiken sind überwiegend
 Betriebs- und Defense-in-Depth-Themen: Klartextspeicherung des Schlüssels, optionale
-TLS-Abschaltung, vorausgefüllte Formularsecrets, Redirect-Header und die Sichtbarkeit
-personenbezogener Daten. Mit den Empfehlungen 1–5 lassen sich die offenen Befunde ohne
-Änderung des Produktivservers beheben.
+TLS-Abschaltung und die Sichtbarkeit personenbezogener Daten. Die zuvor offenen Befunde
+N-1, N-6, N-8 und F-1 sind behoben; F-2 bis F-4 bleiben als funktionale Randbefunde offen
+und lassen sich ohne Änderung des Produktivservers beheben.
 
-**Prüfnachweis:** Code `e951e35`; Testsuite 53/53; Deployment 17/17 hashgleich; Live-Eintrag
+**Prüfnachweis:** Code `2916359`; Testsuite 58/58; Übersetzungs-Parität per Test; Live läuft
+weiterhin `e951e35` (17/17 hashgleich), die Nachbesserung wurde nicht ausgerollt; Live-Eintrag
 geladen; `ha core check` erfolgreich. Die Prüfung erfolgte read-only am Produktivsystem.
