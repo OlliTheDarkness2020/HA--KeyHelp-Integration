@@ -313,7 +313,7 @@ Ein solcher Schlüssel führt zu einem unerwarteten Flow-Fehler statt zu `invali
 | --- | --- |
 | Testsuite (`pytest -q`) | **58 passed** in 1,43 s |
 | Bytecode-Kompilierung (`compileall`) | ohne Fehler |
-| JSON-Validierung (Manifest, HACS, Strings, Übersetzungen) | 5/5 gültig |
+| JSON-Validierung (Manifest, `hacs.json`, Strings, Übersetzungen) | 5/5 gültig |
 | Übersetzungs-Parität (`strings.json`, `de.json`, `en.json`) | vollständig, per Test abgesichert |
 | Abhängigkeiten (`pip check`) | keine gebrochenen Anforderungen |
 | Manuelle Secret-Prüfung im Repository | keine echten Schlüssel/Passwörter gefunden |

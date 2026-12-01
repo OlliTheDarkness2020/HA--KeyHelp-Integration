@@ -39,9 +39,26 @@ ohne Cloud, ausschließlich im eigenen Netz.
 - Home Assistant 2024.11 oder neuer (getestet mit 2024.11.3, 2026.2.3 und 2026.11.3)
 - KeyHelp-Server mit aktivierter API (v2) und einem API-Schlüssel
 
+> **Begriffe:** Seit Home Assistant 2026.11 heißt HACS **Marketplace**; seit Home Assistant
+> 2026.2 heißen Add-ons **Apps**. Die Metadatendatei `hacs.json` behält ihren Namen.
+
 ## Installation
 
-### Über HACS
+### Über den Marketplace (ab Home Assistant 2026.11)
+
+Der Marketplace löst HACS ab und ist bereits in Home Assistant enthalten.
+
+1. **Einstellungen → Marketplace** öffnen.
+2. Oben rechts **Add from link** wählen.
+3. Die GitHub-URL dieses Repositories als vollständige URL oder als `owner/repository`
+   eintragen; falls nötig GitHub verbinden und als Typ **Integration** wählen.
+4. Repository öffnen, **KeyHelp** installieren und Home Assistant neu starten.
+
+> Der Marketplace akzeptiert nur **öffentliche** GitHub-Repositories und verwendet
+> weiterhin die Metadatendatei `hacs.json`. Solange dieses Repository privat ist, ist die
+> Marketplace-Installation nicht möglich; nutze in diesem Fall die manuelle Installation.
+
+### Über HACS (bis Home Assistant 2026.10)
 
 1. HACS öffnen → **Integrationen** → Menü (⋮) → **Benutzerdefinierte Repositories**
 2. URL dieses Repositories eintragen, Kategorie **Integration** wählen
