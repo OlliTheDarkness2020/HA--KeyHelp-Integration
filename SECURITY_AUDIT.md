@@ -1,311 +1,362 @@
 # Sicherheitsaudit – KeyHelp-Integration für Home Assistant
 
-**Version:** 0.1.0 · **Commit:** `e951e35` (Nachbesserung) · **Datum:** 29.11.2026
+**Stand:** 1. Dezember 2026  
+**Geprüfter Code:** `e951e35` auf `main` (Version 0.1.0)  
+**Prüfgegenstand:** `custom_components/keyhelp` vollständig: API-Client, Config- und Options-Flow,
+Koordinatoren, Sensoren, Dienste, Registry-/Verlaufslogik, Diagnose sowie Manifest und
+Übersetzungen.  
+**Prüfumgebung:** Home Assistant 2026.11.3 (Supervised, Produktivsystem) und lokal
+Home Assistant 2026.2.3 mit Python 3.13.18.  
+**Art der Prüfung:** Quellcode- und Konfigurationsanalyse, automatisierte Tests, Dependency- und
+manuelle Secret-Prüfung, read-only Live-Prüfung. Kein Penetrationstest, kein Audit des KeyHelp-Servers,
+der Home-Assistant-Installation oder des Netzwerks.
 
-**Prüfgegenstand:** `custom_components/keyhelp` (API-Client, Config-/Options-Flow, Koordinatoren,
-Entitäten, Dienste, Diagnose, Verlaufslöschung) sowie die Einbindung in Home Assistant.
-
-**Prüfumgebung:**
-
-- Lokal: Home Assistant 2026.2.3, Python 3.13.18, pytest 53 Tests
-- Live: Home Assistant 2026.11.3 (Supervised), KeyHelp-Integration als Custom Component
-- KeyHelp-API: Live-System `root.skriptfactory.de` sowie ein lokaler Mock-Server für die
-  reproduzierbaren Ende-zu-Ende-Tests
-
-**Art der Prüfung:** Statische Codeanalyse, automatisierte Tests, Live-Erprobung der
-Verlaufslogik und der Dienste. Kein Penetrationstest, kein Audit des KeyHelp-Servers und
-keine Zertifizierung nach einem Standard (z. B. BSI, ISO 27001).
+> **Produktivschutz:** Während dieser Prüfung wurden am Live-System ausschließlich lesende
+> Aktionen ausgeführt (HTTP GET, Log- und Hash-Prüfung, `ha core check`). Es gab keinen
+> KeyHelp-Neustart, keine Löschung, keine Optionsänderung und keine Änderung an Entitäten.
+> Dieses Dokument ersetzt das vorherige Audit vollständig.
 
 ---
 
 ## 1. Ergebnis auf einen Blick
 
-Die Integration enthält **keine kritischen oder hohen Schwachstellen**. Sie verwendet keine
-externen Python-Abhängigkeiten, protokolliert den API-Schlüssel nicht und redigiert Secrets in
-der Diagnose. Drei Punkte mit mittlerem Risiko betreffen den Umgang mit dem API-Schlüssel
-(Klartextspeicherung, optionale TLS-Abschaltung, HTTP) sowie die Berechtigungen der Dienste.
-M-3 wurde bereits in `56ebc83` behoben. Im Rahmen der Nachbesserung `e951e35` wurden zusätzlich
-alle umsetzbaren niedrigen Empfehlungen (N-1, N-3, N-6, I-1, I-2, I-4) behoben; M-2 wurde durch
-Standardwerte, Formularhinweise und eine Startwarnung entschärft. M-1, N-2, N-4 und N-5 bleiben
-bewusst akzeptierte Restrisiken und sind dokumentiert.
+Die Integration enthält **keine kritischen oder hohen Schwachstellen**. Sie hat keine externen
+Python-Abhängigkeiten, führt keinen Code aus fremden Daten aus, protokolliert den API-Schlüssel
+nicht und redigiert bekannte Secrets in der Diagnose. Die zwei mittleren Risiken betreffen den
+API-Schlüssel im Ruhezustand und die bewusst abschaltbare TLS-Prüfung; beide sind für ein
+Selfhosting-Produkt dokumentiert und nur durch Administratoren beeinflussbar.
+
+Neu gegenüber dem alten Audit sind insbesondere drei konkrete Befunde: Der gespeicherte
+API-Schlüssel wird im Reconfigure-Formular vorausgefüllt und in allen Formularen unmaskiert
+angezeigt (N-1), der `X-API-Key`-Header wird bei einem Cross-Origin-Redirect nicht entfernt
+(N-6), und eine fehlgeschlagene Verlaufslöschung wird dem Benutzer nicht gemeldet (N-8).
+Hinzu kommen funktionale Randbefunde in den englischen Übersetzungen und in der
+Dienst-Auflösung. Keiner dieser Punkte ermöglicht einem Nicht-Administrator den Zugriff auf
+den KeyHelp-Server.
+
+### Sicherheitsbefunde
 
 | ID | Befund | Schwere | Status |
 | --- | --- | --- | --- |
 | M-1 | API-Schlüssel im Klartext in `.storage` und in HA-Backups | Mittel | akzeptiert (HA-Standard), dokumentiert |
-| M-2 | TLS-Prüfung abschaltbar, `http://` erlaubt | Mittel | entschärft: Standard HTTPS, Formularhinweis, Startwarnung |
-| M-3 | Dienste waren für jeden HA-Benutzer aufrufbar | Mittel | **behoben** in `56ebc83` |
-| N-1 | Interne Löschliste wird beim Setup ungeprüft an den Recorder gegeben | Niedrig | **behoben** in `e951e35` |
-| N-2 | Frei wählbarer Host (SSRF-Fläche) | Niedrig | akzeptiert (nur Admin) |
-| N-3 | Zugangsdaten in der Host-URL werden nicht abgewiesen | Niedrig | **behoben** in `e951e35` |
-| N-4 | Diagnose enthält personenbezogene Kundendaten | Niedrig | akzeptiert (Support-Artefakt, dokumentiert) |
-| N-5 | Login-URL ist ein sensibles Trägertoken | Niedrig | akzeptiert (Admin-only, kein Logging, dokumentiert) |
-| N-6 | Setup blockiert bei unerreichbarem Host bis zu ca. 94 s | Niedrig | **behoben** in `e951e35` |
-| I-1 | Wiederholungen auch bei PUT/DELETE/POST | Info | **behoben** in `e951e35` |
-| I-2 | `unique_id` bleibt beim Umkonfigurieren auf dem alten Host | Info | **behoben** in `e951e35` (Duplikatschutz über aktuellen Host) |
-| I-3 | Veraltete `via_device`-API in älteren Builds | Info | im aktuellen Code behoben |
-| I-4 | Dienste werden erst nach erfolgreichem Eintrags-Setup registriert | Info | **behoben** in `e951e35` |
+| M-2 | TLS-Prüfung abschaltbar, `http://` erlaubt | Mittel | entschärft: Standard HTTPS, Warnungen; Restrisiko |
+| N-1 | API-Schlüssel wird im Reconfigure-Formular vorausgefüllt und unmaskiert angezeigt | Niedrig | offen |
+| N-2 | Frei wählbarer Host einschließlich interner Ziele (SSRF-Fläche) | Niedrig | akzeptiert (nur Admin) |
+| N-3 | Diagnose und IP-Attribute enthalten personenbezogene/operative Daten | Niedrig | akzeptiert (Support-Artefakt) |
+| N-4 | Login-URL ist ein sensibles Trägertoken | Niedrig | akzeptiert (Admin-only, kein Logging) |
+| N-5 | Reboot-Dienst ist destruktiv; Automationen umgehen die Admin-Prüfung | Niedrig | dokumentiert, akzeptiert |
+| N-6 | `X-API-Key` wird bei Cross-Origin-Redirects weitergegeben | Niedrig | offen |
+| N-7 | Antwortgröße ist nicht begrenzt (Speicher-DoS bei kompromittiertem Server) | Niedrig | akzeptiert (vertrauenswürdiger Peer) |
+| N-8 | Fehlgeschlagene Verlaufslöschung wird nur geloggt, nicht gemeldet | Niedrig | offen |
+| I-1 | DELETE wird wiederholt; nach verlorener Antwort kann ein falscher 404-Fehler entstehen | Info | akzeptiert |
+
+### Funktionale Randbefunde aus der Fehlerprüfung
+
+| ID | Befund | Auswirkung | Status |
+| --- | --- | --- | --- |
+| F-1 | `translations/en.json` ist unvollständig (8 Schlüssel fehlen) | Englische UI zeigt Sicherheitshinweis und Verlaufsdialoge nicht | offen |
+| F-2 | Explizit angegebener, nicht geladener `config_entry` führt zu `AttributeError` | Dienste werfen einen unklaren Fehler statt `ServiceValidationError` | offen |
+| F-3 | Verbindungstest im Config-Flow kann ca. 94 s blockieren | Langsame Einrichtung/Reauth bei unerreichbarem Host | offen, nicht sicherheitskritisch |
+| F-4 | Ungültige Header-Zeichen im API-Schlüssel werden nicht abgefangen | Config-Flow endet mit unerwartetem Fehler | offen, gering |
 
 ---
 
 ## 2. Positiv festgestellt
 
-- **Kein Secret-Logging:** Der API-Schlüssel wird ausschließlich im Header `X-API-Key`
-  übertragen und taucht in keiner Logmeldung auf. Fehlermeldungen enthalten nur Statuscode
-  und Servermeldung.
-- **Diagnose redigiert Secrets:** `SECRET_KEYS` umfasst `api_key`, `password`, `password_hash`,
-  `password_hash_os` und `private_key`; die Redaktion ist verschachtelt und wurde durch einen
-  neuen Test (`tests/test_diagnostics.py`) abgesichert.
-- **Keine externen Abhängigkeiten:** `manifest.json` deklariert keine `requirements`; genutzt
-  werden nur HA-Bordmittel und `aiohttp` aus dem HA-Umfeld.
-- **Keine Kommandoausführung, kein Dateizugriff auf Fremdpfade, keine Deserialisierung:**
-  Die Integration spricht ausschließlich HTTP/JSON mit dem konfigurierten KeyHelp-Server.
-- **Diensteingaben sind typisiert** (Voluptuous) und werden auf einen geladenen KeyHelp-Eintrag
-  aufgelöst; bei mehreren Einträgen ist `config_entry` verpflichtend.
-- **Verlaufslöschung ist bewusst destruktiv abgesichert:** Sie erfordert eine ausdrückliche
-  Bestätigung, ist standardmäßig „nicht löschen“, betrifft nur die zuvor ermittelten
-  Kunden-Entitäten und bricht den Setup nicht ab, wenn der Recorder fehlt oder die Löschung
-  fehlschlägt.
-- **TLS-Prüfung ist standardmäßig aktiv** (`DEFAULT_VERIFY_SSL = True`); die Deaktivierung ist
-  eine bewusste Benutzerentscheidung und wird im Formular sowie beim Start gewarnt.
-- **Wiederholungen nur für idempotente Methoden:** GET, HEAD, PUT und DELETE werden bei
-  Verbindungsfehlern und 5xx erneut versucht, POST nie. Ein Neustart kann dadurch nicht doppelt
-  ausgelöst werden.
-- **Löschliste wird gegen die Registry geprüft:** Beim Setup werden nur Entity-IDs gelöscht, die
-  noch das Kunden-Präfix dieses Eintrags tragen; manipulierte Fremd-IDs laufen ins Leere.
-- **Zugangsdaten in der Host-URL werden abgewiesen:** `user:pass@host` führt zu `invalid_host`.
-- **Dienste sind unabhängig vom Eintrags-Setup registriert:** Sie existieren auch, wenn der
-  KeyHelp-Server beim Start nicht erreichbar ist.
+- **Keine externen Laufzeitabhängigkeiten:** `manifest.json` deklariert `requirements: []`.
+  Verwendet werden ausschließlich Home-Assistant-Bordmittel und das von HA bereitgestellte
+  `aiohttp`.
+- **Keine gefährlichen Senken:** kein `eval`, `exec`, `subprocess`, kein Datei- oder
+  Shell-Zugriff. Die Integration spricht ausschließlich HTTP/JSON mit dem konfigurierten Host.
+- **API-Schlüssel nur im Header:** `X-API-Key` wird ausschließlich in `_headers` gesetzt. In
+  keiner Logmeldung, keinem Sensor und keiner Diagnose erscheint der Schlüssel im Klartext.
+- **Diagnose redigiert bekannte Secrets:** `SECRET_KEYS` deckt `api_key`, `password`,
+  `password_hash`, `password_hash_os` und `private_key` ab; die Redaktion ist rekursiv und
+  durch `tests/test_diagnostics.py` abgesichert.
+- **Dienste sind Administratoren vorbehalten:** Registrierung über
+  `async_register_admin_service`; Nicht-Administratoren erhalten `Unauthorized`. Test:
+  `tests/test_services.py::test_services_require_admin`.
+- **Dienste existieren unabhängig vom Eintrags-Setup:** Registrierung bereits in
+  `async_setup()`; live bestätigt, als der Eintrag während der externen Störung im
+  `setup_retry` stand.
+- **TLS ist standardmäßig aktiv** (`DEFAULT_VERIFY_SSL = True`); die Deaktivierung ist eine
+  bewusste Administratorentscheidung und erzeugt eine Startwarnung.
+- **Zugangsdaten in der Host-URL werden abgewiesen:** `user:pass@host` führt zu
+  `invalid_host` (`normalize_base_url`), nicht zu einer stillen Speicherung in `entry.data`.
+- **Kein POST-Retry:** Neustarts werden genau einmal gesendet, auch bei Timeout oder 5xx.
+  Test: `tests/test_api.py::test_post_is_not_retried_on_server_error`.
+- **Kurzer Erst-Refresh:** 15 s Timeout und keine Retries während des Setups verhindern ein
+  minutenlanges Blockieren des HA-Bootstraps bei unerreichbarem Server.
+- **Destruktive Verlaufslöschung ist abgesichert:** ausdrückliche Bestätigung, Standard
+  „nicht löschen“, nur zuvor ermittelte Kunden-Entitäten, und die gespeicherte Löschliste wird
+  beim Setup gegen die Entity-Registry dieses Eintrags geschnitten.
+- **Keine Secrets im Repository:** Die manuelle Prüfung fand nur den Header-Namen
+  `X-API-Key` und Test-/Dokumentationsplatzhalter, keine echten Schlüssel oder Passwörter.
 
 ---
 
-## 3. Befunde
+## 3. Sicherheitsbefunde im Detail
 
 ### M-1 – API-Schlüssel im Klartext gespeichert (Mittel, akzeptiert)
 
-Der Schlüssel steht in `entry.data` und damit im Klartext in `.storage/core.config_entries`.
-Das entspricht dem HA-Standard für Integrationsdaten. Jeder mit Lese- oder Backup-Zugriff auf
-das HA-Dateisystem kann den Schlüssel lesen; HA-Backups enthalten ihn ebenfalls.
+Der Schlüssel steht als `entry.data["api_key"]` im Klartext in
+`.storage/core.config_entries`. Damit ist er für jeden mit Lesezugriff auf das
+Home-Assistant-Dateisystem sowie in HA-Backups lesbar. Das ist das Standardverhalten von
+Home-Assistant-Integrationen und kein Fehler dieser Integration, aber ein reales
+Vertraulichkeitsrisiko.
 
-**Empfehlung:** KeyHelp-API-Schlüssel in KeyHelp auf die IP-Adresse von Home Assistant
-beschränken, bei Verdacht rotieren und HA-Backups verschlüsselt und zugriffsgeschützt lagern.
+**Empfehlung:** In KeyHelp die IP-Adresse von Home Assistant für den Schlüssel zulassen, den
+Schlüssel bei Verdacht oder nach HTTP-/TLS-Ausnahmen rotieren und Backups verschlüsselt sowie
+zugriffsgeschützt lagern. Ein Wechsel auf einen HA-Secret-Store ist mit dem Config-Entry-Modell
+nicht ohne Weiteres möglich und wäre eine Architekturentscheidung.
 
 ### M-2 – TLS-Prüfung abschaltbar, HTTP erlaubt (Mittel, entschärft)
 
-`verify_ssl: false` setzt `ssl=False` im aiohttp-Client; Zertifikats- und Hostnamenprüfung
-entfallen dann vollständig. `normalize_base_url` akzeptiert außerdem `http://`, wodurch der
-API-Schlüssel unverschlüsselt übertragen wird. Beides erfordert eine bewusste
-Administratorentscheidung bei der Einrichtung; der Standard ist sicher (HTTPS, Prüfung an).
+`verify_ssl: false` setzt im aiohttp-Request `ssl=False`; Zertifikats- und Hostnamenprüfung
+entfallen. `normalize_base_url` akzeptiert außerdem `http://`, wodurch der API-Schlüssel
+unverschlüsselt übertragen wird. Beides erfordert eine bewusste Entscheidung eines
+Administrators; Standard sind HTTPS und aktive Prüfung.
 
-**Entschärfung:** Das Feld `verify_ssl` trägt in beiden Sprachen einen Formularhinweis, und
-beim Setup wird für `http://` bzw. deaktivierte Prüfung eine Warnung ins HA-Log geschrieben.
-Der README-Hinweis wurde ergänzt.
+**Entschärfung:** Der Start warnt bei `http://` und bei deaktivierter Prüfung
+(`__init__.py:95-103`), der Formularhinweis ist in `strings.json` und Deutsch vorhanden, und
+der README-Abschnitt „Sicherheit“ weist darauf hin. In Englisch fehlt der Formularhinweis
+derzeit (siehe F-1); die Startwarnung ist sprachunabhängig.
 
-**Restrisiko:** Ein Administrator kann HTTP oder `verify_ssl: false` weiterhin bewusst
-aktivieren. Das ist für ein Selfhosting-Produkt mit selbstsignierten Zertifikaten notwendig;
-Empfehlung bleibt HTTPS mit aktiver Prüfung und Schlüsselrotation nach einer HTTP-Phase.
+**Restrisiko:** Ein Administrator kann die Prüfung weiterhin absichtlich abschalten. Das ist
+für selbstsignierte Zertifikate in einem vertrauenswürdigen Netz sinnvoll, bleibt aber ein
+MITM-Risiko. Empfehlung: HTTPS mit aktiver Prüfung beibehalten und nach einer HTTP-Phase den
+Schlüssel rotieren.
 
-### M-3 – Dienste ohne Admin-Prüfung (Mittel, behoben)
+### N-1 – API-Schlüssel im Reconfigure-Formular vorausgefüllt und unmaskiert (Niedrig, offen)
 
-Die Dienste `reboot_server`, `unban_ip`, `create_login_url` und `set_client_suspended` waren
-normale HA-Dienste. Damit konnte **jeder HA-Benutzer**, der Dienste aufrufen darf, den Server
-neu starten, IP-Sperren aufheben, Kundenkonten sperren und Anmelde-URLs erzeugen. Das ist eine
-Rechteausweitung gegenüber der sonst üblichen Admin-Beschränkung vergleichbarer Dienste.
+`_user_schema()` setzt bei vorhandenen Defaults den gespeicherten API-Schlüssel als
+Formular-Default (`config_flow.py:89-90`). `async_step_reconfigure` übergibt `entry.data`
+(`config_flow.py:234`), sodass der **gespeicherte Schlüssel an den Browser** übertragen und im
+Formular angezeigt wird. Das Feld ist in allen Flows als einfacher `str` definiert
+(`config_flow.py:93`, `:204`), nicht als Passwortfeld; der Schlüssel ist damit auch beim
+Tippen und bei Bildschirmfreigaben sichtbar.
 
-**Behebung:** Registrierung über `async_register_admin_service`; Aufrufe ohne Benutzerkontext
-(z. B. Automationen, Skripte, interne Aufrufe) bleiben erlaubt, direkte Aufrufe durch
-Nicht-Administratoren werden mit `Unauthorized` abgewiesen. Test:
-`tests/test_services.py::test_services_require_admin`.
+**Auswirkung:** Die Vorausfüllung ist unnötig und erweitert die Angriffsfläche auf
+Browser-Erweiterungen, XSS in Drittkarten, Bildschirmaufnahmen und versehentliche Übermittlung
+an einen falsch eingetragenen Host. Das setzt Admin-Zugriff oder eine kompromittierte
+Admin-Sitzung voraus und ist deshalb „Niedrig“, aber vermeidbar.
 
-### N-1 – Ungeprüfte Löschliste beim Setup (Niedrig, behoben)
-
-Beim Setup ohne Kundenüberwachung wurden die Entity-IDs aus der internen Option
-`client_pending_purge_ids` an `recorder.purge_entities` und `async_clear_statistics`
-übergeben. Die Liste wurde nur auf `str` geprüft, nicht gegen ein Kunden-Präfix oder die
-Registry. Wer die Option über die Admin-API oder `.storage` manipuliert, konnte damit beliebige
-Entity-Historien löschen. Da der Recorder seine Löschdienste selbst nur Administratoren
-anbietet, entstand dadurch keine zusätzliche Berechtigung – nur ein zusätzlicher Weg für
-Administratoren.
-
-**Behebung:** Beim Setup werden die gespeicherten IDs mit den Entity-IDs abgeglichen, die im
-Registry noch das Kunden-Präfix dieses Eintrags tragen (`async_client_entity_ids`). Nur diese
-Schnittmenge geht an den Recorder, fremde IDs werden ignoriert. Da die Geräte und Entitäten erst
-nach dieser Prüfung entfernt werden, funktioniert der normale Löschpfad unverändert. Test:
-`tests/test_init.py::test_pending_purge_ignores_foreign_entity_ids`.
-
-**Restrisiko:** Wer die Option manipuliert, kann weiterhin die Historien der zum Eintrag
-gehörenden Kunden-Entitäten löschen – genau dafür ist die Option vorgesehen. Beliebige fremde
-Entitäten sind nicht mehr erreichbar.
+**Empfehlung:** Keinen Secret-Default übergeben; das Feld leer lassen und bei leerem Feld den
+bestehenden Schlüssel unverändert übernehmen (optional mit Hinweis „leer lassen = unverändert“).
+Zusätzlich `TextSelector(type=PASSWORD)` für alle API-Key-Felder verwenden.
 
 ### N-2 – Frei wählbarer Host / SSRF-Fläche (Niedrig, akzeptiert)
 
-Der Host ist frei wählbar, inklusive interner Adressen und beliebiger Ports. Die Integration
-sendet den API-Schlüssel dorthin und stellt die Antwort als Sensoren bereit. Das ist nur durch
-Administratoren konfigurierbar und für ein Selfhosting-Produkt beabsichtigt.
+Der Host ist frei wählbar, inklusive `localhost`, interner Netze, beliebiger Ports und Pfade.
+Die Integration sendet den API-Schlüssel an dieses Ziel und stellt die Antwort als Sensoren
+bereit. Nur Administratoren können den Eintrag anlegen oder ändern; für ein Selfhosting-
+Produkt ist die freie Zielwahl beabsichtigt.
 
-**Empfehlung:** In der Dokumentation darauf hinweisen, dass nur vertrauenswürdige Ziele
-eingetragen werden; keine technische Einschränkung, weil KeyHelp typischerweise intern läuft.
+**Empfehlung:** Nur vertrauenswürdige Ziele eintragen und die Administration von Home
+Assistant auf vertrauenswürdige Personen beschränken. Eine technische Beschränkung auf
+öffentliche IPs wäre für KeyHelp-Installationen im LAN unbrauchbar.
 
-### N-3 – Zugangsdaten in der Host-URL (Niedrig, behoben)
+### N-3 – Personenbezogene und operative Daten in Diagnose/Attributen (Niedrig, akzeptiert)
 
-`normalize_base_url` übernahm den `netloc` unverändert. Eine Eingabe wie
-`https://benutzer:passwort@panel.example.com` hätte die Zugangsdaten in `entry.data.host`
-gespeichert; die Diagnose redigiert nur Schlüssel aus `SECRET_KEYS`, `host` ist keiner davon.
-Das Szenario setzt eine ungewöhnliche Eingabe durch einen Administrator voraus.
+Die Diagnose enthält Kundenstammdaten, Statistiken und Traffic (`diagnostics.py:24-43`).
+Redigiert werden nur Schlüssel aus `SECRET_KEYS`; Namen, Benutzernamen, E-Mail-Adressen,
+Domains und IP-Adressen bleiben sichtbar. Zusätzlich stellt der Fail2ban-Sensor die Liste der
+gesperrten IPs als Zustandsattribut bereit (`sensor.py`); authentifizierte HA-Benutzer können
+diese Attribute je nach Berechtigungsmodell einsehen.
 
-**Behebung:** `normalize_base_url` weist URLs mit `username` oder `password` jetzt mit
-`ValueError` ab. Der Config- und der Reconfigure-Flow quittieren das mit `invalid_host`.
-Tests: `tests/test_api.py::test_normalize_base_url_invalid`,
-`tests/test_config_flow.py::test_user_flow_rejects_credentials_in_host`.
+Die HA-Diagnose-Endpunkte sind admin-only (`@websocket_api.require_admin`), der
+Diagnose-Download ist also kein allgemeiner Benutzerzugriff. Für den Support ist die Datei
+dennoch sensibel.
 
-### N-4 – Personenbezogene Daten in der Diagnose (Niedrig, akzeptiert)
+**Empfehlung:** Diagnosedateien nur mit passendem Empfängerkreis teilen, vor Weitergabe
+Kundennamen/IPs entfernen und die IP-Liste nicht in breit sichtbaren Dashboards verwenden.
 
-Die Diagnose enthält Kundenstammdaten (u. a. Benutzername, ggf. Name/E-Mail), Statistiken und
-Traffic. Secrets sind redigiert, personenbezogene Daten nicht. Diagnosedateien werden bewusst
-vom Benutzer erzeugt und für den Support bereitgestellt.
+### N-4 – Login-URL als sensibles Trägertoken (Niedrig, akzeptiert)
 
-**Empfehlung:** In der Dokumentation darauf hinweisen, dass Diagnosedateien personenbezogene
-Daten enthalten und nur mit passendem Empfängerkreis geteilt werden sollten.
+`create_login_url` liefert eine 60 Minuten gültige Anmelde-URL zurück (`services.py:125-135`).
+Die Integration protokolliert sie nicht; sie kann aber in Automationen, Skript-Traces,
+Benachrichtigungen oder Dashboards landen. Der Dienst ist Administratoren vorbehalten.
 
-### N-5 – Login-URL als sensibles Token (Niedrig, akzeptiert)
+**Empfehlung:** URL nicht persistieren, nicht in breiten Benachrichtigungskanälen verwenden
+und die Gültigkeitsdauer in KeyHelp kurz halten.
 
-`create_login_url` liefert eine zeitlich begrenzte Anmelde-URL zurück. Die Integration
-protokolliert sie nicht; sie kann aber in der aufrufenden Automation oder in Skript-Traces
-landen. Seit der Behebung von M-3 ist der Aufruf Administratoren vorbehalten.
+### N-5 – Destruktiver Reboot-Dienst und Automationen (Niedrig, dokumentiert)
 
-**Empfehlung:** URL nicht persistieren, nicht in Benachrichtigungen mit breitem Empfängerkreis
-verwenden und die Gültigkeitsdauer in KeyHelp kurz halten.
+`reboot_server` startet den KeyHelp-Server nach vier Sekunden neu (`services.py:104-111`).
+Die Registrierung über `async_register_admin_service` schützt vor direkten Aufrufen durch
+Nicht-Administratoren. Home Assistant lässt Aufrufe **ohne Benutzerkontext** (Automationen,
+Skripte, interne Aufrufe) jedoch bewusst durch; das ist in `README.md:93-94` dokumentiert.
 
-### N-6 – Langsamer Setup bei unerreichbarem Host (Niedrig, behoben)
+**Auswirkung:** Ein Administrator kann eine Automation bauen, die den Server neu startet;
+wer diese Automation auslösen darf, kann indirekt neu starten. Das ist eine operative, keine
+klassische Rechteausweitung. Ein fehlerhafter Aufruf kann die Produktion unterbrechen.
 
-Der Client verwendete 30 s Timeout und bis zu drei Versuche (Verzögerungen 1 s und 3 s). Bei
-einem nicht erreichbaren Host blockierte der erste Refresh daher bis zu ca. 94 s; der
-HA-Bootstrap wartete entsprechend (im Live-Test beobachtet). Das ist ein
-Verfügbarkeits-, kein Vertraulichkeitsproblem.
+**Empfehlung:** Reboot nur in bewusst erstellten Skripten mit Bestätigung verwenden, nicht
+in Dashboards oder für Nicht-Administratoren auslösbare Automationen einbinden. Langfristig
+wäre ein zusätzliches `confirm: true`-Feld im Schema eine sinnvolle Schutzschicht; das würde
+bestehende Automationen brechen und ist daher eine Produktentscheidung.
 
-**Behebung:** Während des Eintrags-Setups verwendet der Client einen eigenen Timeout von 15 s
-und sendet keine Wiederholungen. Der Bootstrap wartet damit im Regelfall höchstens 15 s, bei
-nacheinander fehlschlagenden Server-, Kunden- und Ops-Abfragen höchstens ca. 45 s. Nach
-erfolgreichem Setup gelten wieder die regulären 30 s mit Retries für die Polls. Der
-Config-Flow (Verbindungstest) behält bewusst die längeren Retries, damit ein kurzer
-Webserver-Reload nicht fälschlich als „nicht erreichbar“ gemeldet wird.
+### N-6 – `X-API-Key` bei Cross-Origin-Redirects (Niedrig, offen)
 
-### I-1 – Wiederholungen bei allen Methoden (Info, behoben)
+Der API-Client folgt Redirects mit den aiohttp-Standardeinstellungen (`api.py:137-145`).
+aiohttp entfernt bei einem Wechsel des Origins nur den `Authorization`-Header; eigene Header
+wie `X-API-Key` bleiben erhalten. Antwortet der KeyHelp-Server oder ein vorgelagerter Proxy mit
+einem Redirect auf einen anderen Host, wird der API-Schlüssel dorthin mitgesendet.
 
-`_request` wiederholte bei Verbindungsfehlern/Timeouts und bei 500/502/503/504 unabhängig von
-der HTTP-Methode. POST (Reboot) hätte dadurch doppelt ausgelöst werden können; PUT (Kunde
-aktualisieren) und DELETE (IP entsperren) sind idempotent. Im Live-Test wurden keine
-Doppelwirkungen beobachtet.
+**Auswirkung:** Der reguläre KeyHelp-Server besitzt den Schlüssel ohnehin. Das Risiko
+entsteht durch einen kompromittierten oder fehlkonfigurierten Webserver/Proxy, der auf ein
+fremdes Ziel umleitet, sowie bei abgeschalteter TLS-Prüfung durch einen MITM. Die
+Wahrscheinlichkeit ist gering, die Vermeidung aber einfach.
 
-**Behebung:** Wiederholt werden nur noch GET, HEAD, PUT und DELETE. Ein POST wird genau einmal
-gesendet, auch bei Timeout oder 5xx. Test:
-`tests/test_api.py::test_post_is_not_retried_on_server_error`.
+**Empfehlung:** `allow_redirects=False` setzen und Redirects nur same-origin (oder gar nicht)
+zulassen; alternativ vor dem Folgen den Origin prüfen und den Header entfernen.
 
-### I-2 – `unique_id` beim Umkonfigurieren (Info, behoben)
+### N-7 – Unbegrenzte Antwortgröße (Niedrig, akzeptiert)
 
-Beim Reconfigure-Flow bleibt die `unique_id` des Eintrags der alte Hostname. Der
-Duplikatschutz griff dadurch für den neuen Host nur gegenüber anderen Einträgen, nicht
-gegenüber dem umkonfigurierten Eintrag selbst. Kein Sicherheitsproblem, aber eine mögliche
-Doppelkonfiguration.
+`_send` liest die komplette Antwort mit `response.text()` in den Speicher und parst sie
+anschließend als JSON (`api.py:146-152`). Es gibt keine Obergrenze für die Body-Größe.
+Ein kompromittierter oder fehlerhafter KeyHelp-Server könnte damit den HA-Prozess
+unnötig belasten. Der Server ist ein explizit vom Administrator konfigurierter,
+vertrauenswürdiger Peer.
 
-**Behebung:** Die `unique_id` bleibt absichtlich unverändert, weil Home Assistant das Ändern
-einer bestehenden `unique_id` als veraltet markiert. Stattdessen prüft `_host_is_configured`
-bei Neuanlage und Reconfigure sowohl die `unique_id` als auch den aktuell in `entry.data.host`
-hinterlegten Host aller anderen Einträge. Damit kann weder für den alten noch für den neuen
-Host ein zweiter Eintrag entstehen. Test:
-`tests/test_config_flow.py::test_reconfigure_rejects_duplicate_host`.
+**Empfehlung:** Bei Bedarf `Content-Length` prüfen oder streamend mit einer Obergrenze lesen.
 
-### I-3 – Veraltete Geräte-API (Info, im aktuellen Code behoben)
+### N-8 – Fehlgeschlagene Verlaufslöschung wird verschluckt (Niedrig, offen)
 
-Ältere Builds nutzten `via_device` und `device_registry.async_get_device`, was HA 2026.11 als
-deprecated protokollierte. Der aktuelle Code verwendet `via_device_id` nur, wenn die
-HA-Version es unterstützt, und ermittelt Geräte über `async_get_device_by_identifier`. In den
-Logs nach dem letzten Deployment traten keine entsprechenden Warnungen mehr auf.
+`async_delete_entity_history` fängt jede Exception und schreibt nur eine Warnung
+(`history.py:20-32`). Der Options-Flow meldet dem Benutzer dennoch Erfolg; die Historien
+können also weiterhin vorhanden sein, obwohl „Verlauf löschen“ bestätigt wurde. Zusätzlich ist
+`async_clear_statistics` fire-and-forget und wird nicht auf Fehler geprüft.
 
-### I-4 – Dienste erst nach erfolgreichem Setup (Info, behoben)
+**Auswirkung:** Eine Datenschutz-/Erwartungslücke, kein Zugriffsproblem. Wer den Verlauf
+löschen will, erfährt nicht, dass die Löschung fehlgeschlagen ist.
 
-Die Dienste wurden am Ende von `async_setup_entry` registriert. Schlug die Einrichtung fehl
-(z. B. weil der KeyHelp-Server nicht erreichbar ist), existierten sie bis zum ersten
-erfolgreichen Setup nicht; Aufrufe scheiterten dann mit „Service not found“. Nach dem ersten
-erfolgreichen Setup blieben sie registriert, auch wenn der Eintrag später entladen wurde.
+**Empfehlung:** Fehler an den Flow zurückgeben (oder eine sichtbare Reparatur-/Persistent-
+Notification erzeugen), Statistiken nach dem Purge verifizieren und die Löschung
+gegebenenfalls wiederholen.
 
-**Behebung:** Die Dienste werden jetzt in `async_setup(hass, config)` registriert, zusätzlich
-idempotent am Ende von `async_setup_entry`. Damit sind sie auch während eines fehlgeschlagenen
-oder im Retry stehenden Eintrags-Setups vorhanden; `_resolve_entry` weist Aufrufe ohne
-geladenen Eintrag weiterhin mit einer klaren Fehlermeldung ab. Test:
-`tests/test_services.py::test_services_register_without_config_entry`.
+### I-1 – Wiederholung von DELETE (Info, akzeptiert)
+
+DELETE ist grundsätzlich idempotent und wird deshalb wie GET/HEAD/PUT wiederholt
+(`api.py:18-20`). Geht die erfolgreiche Antwort verloren und der Retry trifft einen bereits
+entfernten Datensatz, kann ein 404 als Fehler gemeldet werden, obwohl die Aktion erfolgreich
+war. Für `unban_ip` ist das nur eine irreführende Fehlermeldung, keine Doppelwirkung.
+
+**Empfehlung:** Bei Bedarf 404 nach einem Retry als Erfolg behandeln oder DELETE von der
+Retry-Liste nehmen.
 
 ---
 
-## 4. Live-Erprobung (Ende-zu-Ende)
+## 4. Funktionale Randbefunde
 
-Getestet mit einem temporären KeyHelp-Eintrag gegen einen lokalen Mock-Server mit einem
-Kundenkonto und 13 Kunden-Entitäten. Der reale Eintrag `root.skriptfactory.de` blieb
-unangetastet (keine Optionsänderung, keine Verlaufslöschung, keine Entity-Umbenennung).
+### F-1 – Englische Übersetzungen unvollständig (offen)
 
-| Szenario | Ergebnis |
+Der Schlüsselvergleich zwischen `strings.json` und den Laufzeit-Übersetzungen ergibt für
+`translations/de.json` keine Lücke, für `translations/en.json` jedoch acht fehlende Schlüssel:
+
+- `config.step.user.data_description.verify_ssl`
+- `config.step.reconfigure.data_description.verify_ssl`
+- `options.step.delete_history.title`, `.description`, `.data.delete_history`
+- `options.step.continue_history.title`, `.description`, `.data.continue_history`
+
+Damit fehlt englischsprachigen Installationen der Sicherheitshinweis zur TLS-Prüfung sowie die
+Texte der Verlaufsdialoge. Die deutschen Texte sind vollständig.
+
+**Empfehlung:** `en.json` mit `strings.json` synchronisieren und einen Test ergänzen, der die
+Schlüsselmengen von `strings.json`, `de.json` und `en.json` vergleicht.
+
+### F-2 – Dienst mit explizitem, nicht geladenem Eintrag (offen)
+
+`_resolve_entry` prüft bei explizit angegebenem `config_entry` nur Domain und Existenz, nicht
+den Zustand (`services.py:57-62`). Ein Eintrag im Zustand `setup_retry` hat noch kein
+`runtime_data`; der anschließende Zugriff (`services.py:106`, `:115` usw.) führt zu einem
+`AttributeError` statt zu einer klaren `ServiceValidationError`.
+
+**Empfehlung:** Bei expliziter Auswahl `entry.state is ConfigEntryState.LOADED` prüfen und
+sonst eine verständliche Validierungsfehlermeldung liefern.
+
+### F-3 – Langsamer Verbindungstest im Config-Flow (offen, nicht sicherheitskritisch)
+
+Der Config-/Reauth-/Reconfigure-Test verwendet den normalen Client mit 30 s Timeout und drei
+Versuchen. Bei unerreichbarem Host kann ein Formular daher ca. 94 s blockieren
+(`config_flow.py:129-155`). Das Setup selbst ist mit 15 s und ohne Retries bereits entschärft;
+der Flow behält die längeren Versuche bewusst, damit ein kurzer Webserver-Reload nicht
+fälschlich als Ausfall gemeldet wird.
+
+**Empfehlung:** Für den Verbindungstest einen kürzeren Timeout (z. B. 15 s) und höchstens
+einen Retry verwenden oder den Test asynchron mit sichtbarem Fortschritt gestalten.
+
+### F-4 – API-Schlüssel mit ungültigen Header-Zeichen (offen, gering)
+
+`_async_validate` fängt `KeyHelpError` und `TimeoutError`, aber keinen `ValueError`, den
+aiohttp beim Setzen eines Headers mit ungültigen Zeichen (z. B. Zeilenumbruch) auslösen kann.
+Ein solcher Schlüssel führt zu einem unerwarteten Flow-Fehler statt zu `invalid_auth`.
+
+**Empfehlung:** `ValueError` im Validierungspfad abfangen und als `invalid_auth` oder
+`unknown` mit klarer Meldung behandeln.
+
+---
+
+## 5. Durchgeführte Prüfungen
+
+| Prüfung | Ergebnis |
 | --- | --- |
-| Kundenüberwachung aus, Verlauf behalten | Abfrage `delete_history`; 13 Entity-IDs gespeichert; Kundengerät und -entitäten entfernt; Server-Entitäten unverändert |
-| Wieder einschalten, Verlauf fortsetzen | Abfrage `continue_history`; exakt dieselben 13 Entity-IDs wiederhergestellt |
-| Kundenüberwachung aus, Verlauf löschen | Abfrage bestätigt; Zustände 39 → 0, Statistik und `statistics_meta` 11 → 0; Löschliste 13; beim erneuten Einschalten keine Fortsetzen-Abfrage |
-| Verlauf behalten, nicht fortsetzen | 13 neue Entity-IDs mit Suffix `_2`; `unique_id`s unverändert; Generation 2; Reload idempotent (kein `_2_2`) |
-| Aufräumen | Temporärer Eintrag gelöscht; 0 Geräte/Entitäten/Zustände; Mock-Server beendet |
+| Testsuite (`pytest -q`) | **53 passed** in 1,13 s |
+| Bytecode-Kompilierung (`compileall`) | ohne Fehler |
+| JSON-Validierung (Manifest, HACS, Strings, Übersetzungen) | 5/5 gültig |
+| Abhängigkeiten (`pip check`) | keine gebrochenen Anforderungen |
+| Manuelle Secret-Prüfung im Repository | keine echten Schlüssel/Passwörter gefunden |
+| Live-API (read-only) | `/api/` HTTP 200 |
+| Live-Config-Entry | geladen |
+| Live-Entitäten | 40 KeyHelp-Zustände, keine `unavailable` |
+| Live-Dienste | `reboot_server`, `unban_ip`, `create_login_url`, `set_client_suspended` vorhanden |
+| Deployment | 17/17 Dateien hashgleich mit `e951e35` |
+| `ha core check` | „Command completed successfully“ |
+| Logs | nach der Wiederherstellung keine neuen KeyHelp-Fehler; ältere Timeout-/503-Meldungen stammen aus der externen Ausfallphase |
 
-Zusätzlich: vollständige Testsuite **53 Tests grün**, `ha core check` ohne Beanstandung,
-deployte Dateien (17/17) hashgleich mit Commit `e951e35`. Nach dem Neustart waren die vier
-KeyHelp-Dienste über die REST-API sichtbar, obwohl der reale Eintrag wegen der externen
-Nichterreichbarkeit im Zustand `setup_retry` stand – I-4 ist damit auch live bestätigt.
+Die Live-Prüfung hat den KeyHelp-Server nicht verändert. Der produktive Eintrag, seine
+Optionen, Entitäten und Historien wurden nicht angefasst. Der während der Ausfallphase
+notwendige Reload des HA-Eintrags liegt vor diesem Audit und betraf nur Home Assistant, nicht
+den KeyHelp-Server.
 
----
-
-## 5. Feststellung zum echten KeyHelp-Server
-
-Während der Abschlussprüfung war `root.skriptfactory.de` über HTTPS nicht erreichbar:
-
-```text
-IPv4 45.84.197.207, IPv6 2a14:7c0:7000:c00:1337::1
-https://.../api/v2/server  → Timeout nach 10 s (IPv4), Verbindung abgelehnt (IPv6)
-http://.../                → HTTP 302
-```
-
-Der Eintrag wechselt daher zwischen `setup_in_progress` und `setup_retry`; das ist das
-erwartete Verhalten der Integration
-und **keine Regression** durch diesen Commit. Sobald der Server wieder TLS auf Port 443
-anbietet, lädt der Eintrag ohne Eingriff wieder. Die Ursache liegt außerhalb der Integration
-(Server/Wartung/Firewall) und sollte beim KeyHelp-Betreiber geprüft werden.
+**Grenzen:** Dieses Audit ist eine statische Prüfung plus Test- und Live-Verifikation. Es
+enthält keinen Penetrationstest, keine Lasttests und keine Prüfung der KeyHelp-Server-
+Konfiguration, der HA-Authentifizierung oder des Netzwerks. Ein kompromittierter
+HA-Administrator oder ein kompromittierter KeyHelp-Server liegt außerhalb des Modells.
 
 ---
 
 ## 6. Empfehlungen (priorisiert)
 
-Die Punkte 4–9 der ursprünglichen Empfehlungsliste sind mit `e951e35` umgesetzt
-(N-1, N-3, N-6, I-2, I-4 sowie die Dokumentation); I-1 wurde zusätzlich behoben. Es verbleiben
-bewusst akzeptierte Restrisiken:
+1. **N-1 beheben:** API-Schlüssel nicht als Formular-Default vorausfüllen und alle
+   API-Key-Felder als Passwortfeld darstellen. Das ist die wirksamste kleine Verbesserung.
+2. **N-6 beheben:** Redirects im API-Client unterbinden oder vor dem Folgen den Origin prüfen
+   und `X-API-Key` entfernen.
+3. **F-1 beheben:** Englische Übersetzungen synchronisieren und einen Paritätstest ergänzen.
+4. **N-8 beheben:** Fehlschläge der Verlaufslöschung sichtbar machen und die Statistik-Löschung
+   verifizieren.
+5. **F-2/F-3/F-4 beheben:** Dienstzustand prüfen, Verbindungstest kürzen, ungültige
+   Header-Werte abfangen.
+6. **Betrieb:** API-Schlüssel in KeyHelp auf die HA-IP beschränken, HTTPS mit aktiver
+   Zertifikatsprüfung verwenden, `.storage` und Backups schützen, Diagnosedateien nur
+   zweckgebunden teilen und Reboot-Automationen nicht für Nicht-Administratoren auslösbar
+   machen.
 
-1. **KeyHelp-API-Schlüssel** in KeyHelp auf die HA-IP beschränken und nach Testphasen mit
-   HTTP oder deaktivierter TLS-Prüfung rotieren.
-2. **HTTPS und TLS-Prüfung** beibehalten; `verify_ssl: false` nur bei bekanntem,
-   selbstsigniertem Zertifikat und dokumentierter Ausnahme.
-3. **Backups und `.storage`** schützen (Dateirechte, verschlüsselte Backups), da der
-   API-Schlüssel dort im Klartext liegt.
-4. **Dokumentation**: Diagnose enthält personenbezogene Daten; Login-URLs sind sensible
-   Trägertokens. Beides ist im README und hier beschrieben.
-5. **Nur vertrauenswürdige Hosts** eintragen (N-2); die Integration sendet den API-Schlüssel an
-   den konfigurierten Host.
+Die mittleren Risiken M-1 und M-2 bleiben bewusst akzeptiert: Sie sind für das
+Config-Entry-Modell von Home Assistant bzw. für selbstsignierte KeyHelp-Zertifikate
+notwendig und durch Dokumentation, IP-Beschränkung und Schlüsselrotation beherrschbar.
 
 ---
 
-## 7. Prüfnachweis
+## 7. Bewertung
 
-- Commits: `e951e35` (Nachbesserung der Sicherheitsbefunde), `41f82a6` (Audit und
-  Sicherheitshinweise), `56ebc83` (Dienste Admin-only, Hinweise, Diagnose-Test), `0655006`
-  (Zustandsreste nach Löschung), `cef2c6c` (Verlaufsabfragen)
-- Tests: `pytest -q` → 53 passed (u. a. Verlaufslogik, Generationen, Dienste, Diagnose,
-  Retry-Verhalten, Host-Validierung, Duplikatschutz)
-- Live: HA 2026.11.3, Deployed Build hashgleich mit `e951e35` (17/17 Dateien), `ha core check` ok,
-  KeyHelp-Dienste trotz `setup_retry` des realen Eintrags registriert
-- Backups des vorherigen Builds: `/root/keyhelp-backup/keyhelp-20261129224723` (und ältere)
-- Der temporäre Live-Eintrag wurde vollständig entfernt; der produktive Eintrag blieb
-  unverändert.
+Die Integration ist für den Betrieb durch vertrauenswürdige Home-Assistant-Administratoren
+geeignet. Es gibt keine kritischen oder hohen Schwachstellen und keine direkte
+Rechteausweitung für normale HA-Benutzer. Die verbleibenden Risiken sind überwiegend
+Betriebs- und Defense-in-Depth-Themen: Klartextspeicherung des Schlüssels, optionale
+TLS-Abschaltung, vorausgefüllte Formularsecrets, Redirect-Header und die Sichtbarkeit
+personenbezogener Daten. Mit den Empfehlungen 1–5 lassen sich die offenen Befunde ohne
+Änderung des Produktivservers beheben.
 
-**Einschränkung:** Dieses Audit bewertet die Integration, nicht den KeyHelp-Server, die
-HA-Installation oder das Netzwerk. Es ersetzt keinen Penetrationstest.
+**Prüfnachweis:** Code `e951e35`; Testsuite 53/53; Deployment 17/17 hashgleich; Live-Eintrag
+geladen; `ha core check` erfolgreich. Die Prüfung erfolgte read-only am Produktivsystem.
