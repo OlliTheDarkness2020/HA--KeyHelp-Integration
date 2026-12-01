@@ -36,7 +36,11 @@ from .coordinator import (
     KeyHelpOpsCoordinator,
     KeyHelpServerCoordinator,
 )
-from .history import async_delete_entity_history
+from .history import (
+    async_delete_entity_history,
+    async_dismiss_history_delete_failure,
+    async_notify_history_delete_failed,
+)
 from .registry import (
     async_apply_entity_generation,
     async_client_entity_ids,
@@ -156,7 +160,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: KeyHelpConfigEntry) -> b
         if purge_ids:
             # The unload of the entities wrote their last states after the
             # deletion in the options flow, remove those as well.
-            await async_delete_entity_history(hass, purge_ids)
+            deleted = await async_delete_entity_history(hass, purge_ids)
+            if deleted:
+                async_dismiss_history_delete_failure(hass, entry.entry_id)
+            else:
+                async_notify_history_delete_failed(hass, entry.entry_id)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 

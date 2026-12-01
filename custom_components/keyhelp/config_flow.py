@@ -13,6 +13,11 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import (
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 
 from .api import (
     KeyHelpAuthError,
@@ -47,7 +52,11 @@ from .const import (
     MIN_SCAN_INTERVAL,
     MIN_TRAFFIC_INTERVAL,
 )
-from .history import async_delete_entity_history
+from .history import (
+    async_delete_entity_history,
+    async_dismiss_history_delete_failure,
+    async_notify_history_delete_failed,
+)
 from .registry import async_client_entity_ids
 
 _LOGGER = logging.getLogger(__name__)
@@ -78,7 +87,16 @@ def _host_is_configured(
     return False
 
 
-def _user_schema(defaults: Mapping[str, Any] | None = None) -> vol.Schema:
+def _api_key_selector() -> TextSelector:
+    """Return a masked selector for API keys."""
+    return TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+
+
+def _user_schema(
+    defaults: Mapping[str, Any] | None = None,
+    *,
+    allow_empty_api_key: bool = False,
+) -> vol.Schema:
     """Return the schema of the connection step."""
     defaults = defaults or {}
     schema: dict[Any, Any] = {}
@@ -86,11 +104,20 @@ def _user_schema(defaults: Mapping[str, Any] | None = None) -> vol.Schema:
         schema[vol.Required(CONF_HOST, default=defaults[CONF_HOST])] = str
     else:
         schema[vol.Required(CONF_HOST)] = str
-    if CONF_API_KEY in defaults:
-        schema[vol.Required(CONF_API_KEY, default=defaults[CONF_API_KEY])] = str
-    else:
-        schema[vol.Required(CONF_API_KEY)] = str
-    schema[vol.Optional(CONF_VERIFY_SSL, default=defaults.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL))] = bool
+    # Never prefill the API key: it is a secret and must not be exposed to the
+    # browser just because an entry is being reconfigured.
+    api_key_marker: Any = (
+        vol.Optional(CONF_API_KEY, default="")
+        if allow_empty_api_key
+        else vol.Required(CONF_API_KEY)
+    )
+    schema[api_key_marker] = _api_key_selector()
+    schema[
+        vol.Optional(
+            CONF_VERIFY_SSL,
+            default=defaults.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL),
+        )
+    ] = bool
     return vol.Schema(schema)
 
 
@@ -201,7 +228,9 @@ class KeyHelpConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=vol.Schema({vol.Required(CONF_API_KEY): str}),
+            data_schema=vol.Schema(
+                {vol.Required(CONF_API_KEY): _api_key_selector()}
+            ),
             errors=errors,
         )
 
@@ -215,7 +244,12 @@ class KeyHelpConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="unknown")
         errors: dict[str, str] = {}
         if user_input is not None:
-            unique_id, errors = await _async_validate(self.hass, user_input)
+            data = dict(user_input)
+            if not data.get(CONF_API_KEY):
+                # The form intentionally does not prefill the secret. An empty
+                # field keeps the key that is already stored in the entry.
+                data[CONF_API_KEY] = entry.data.get(CONF_API_KEY, "")
+            unique_id, errors = await _async_validate(self.hass, data)
             if not errors:
                 if _host_is_configured(self.hass, unique_id, entry.entry_id):
                     return self.async_abort(reason="already_configured")
@@ -225,13 +259,13 @@ class KeyHelpConfigFlow(ConfigFlow, domain=DOMAIN):
                 # entry for the new host.
                 return self.async_update_reload_and_abort(
                     entry,
-                    data=user_input,
+                    data=data,
                     title=unique_id,
                     reason="reconfigure_successful",
                 )
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=_user_schema(entry.data),
+            data_schema=_user_schema(entry.data, allow_empty_api_key=True),
             errors=errors,
         )
 
@@ -314,9 +348,21 @@ class KeyHelpOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Ask whether the history of the client entities should be deleted."""
+        entry = self._entry()
         if user_input is not None:
             if user_input.get(_DELETE_HISTORY, False):
-                await async_delete_entity_history(self.hass, self._client_entity_ids)
+                deleted = await async_delete_entity_history(
+                    self.hass, self._client_entity_ids
+                )
+                if entry is not None:
+                    if deleted:
+                        async_dismiss_history_delete_failure(
+                            self.hass, entry.entry_id
+                        )
+                    else:
+                        async_notify_history_delete_failed(
+                            self.hass, entry.entry_id
+                        )
                 self._history_ids = []
                 # The unload of the entities writes their last states after
                 # this purge, repeat it on the next setup of the entry.

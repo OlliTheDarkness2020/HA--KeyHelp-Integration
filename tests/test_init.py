@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 from aioresponses import aioresponses
 
@@ -212,6 +212,24 @@ async def test_disable_clients_deletes_history(hass, monkeypatch) -> None:
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_CLIENT_PENDING_PURGE_IDS] == []
     assert _client_entity_ids(hass, entry) == entity_ids
+
+
+async def test_disable_clients_reports_history_delete_failure(hass, monkeypatch) -> None:
+    """Test that a failed history deletion creates a visible notification."""
+    entry = await _async_setup(hass)
+    entity_ids = _client_entity_ids(hass, entry)
+    delete = AsyncMock(return_value=False)
+    setup_purge = AsyncMock(return_value=True)
+    notify = MagicMock()
+    monkeypatch.setattr(keyhelp_config_flow, "async_delete_entity_history", delete)
+    monkeypatch.setattr(keyhelp_init, "async_delete_entity_history", setup_purge)
+    monkeypatch.setattr(keyhelp_config_flow, "async_notify_history_delete_failed", notify)
+
+    result = await _async_disable_clients(hass, entry, delete=True)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    notify.assert_called_once_with(hass, entry.entry_id)
+    assert sorted(entry.options[CONF_CLIENT_PENDING_PURGE_IDS]) == entity_ids
 
 
 async def test_disable_clients_keeps_history(hass, monkeypatch) -> None:

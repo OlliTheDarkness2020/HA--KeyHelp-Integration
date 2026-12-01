@@ -8,6 +8,9 @@
           "host": "Host (hostname or IP address)",
           "api_key": "API key",
           "verify_ssl": "Verify SSL certificate"
+        },
+        "data_description": {
+          "verify_ssl": "Only disable this for a known self-signed certificate. HTTP sends the API key in clear text."
         }
       },
       "reauth_confirm": {
@@ -24,6 +27,10 @@
           "host": "Host (hostname or IP address)",
           "api_key": "API key",
           "verify_ssl": "Verify SSL certificate"
+        },
+        "data_description": {
+          "api_key": "Leave empty to keep the current API key.",
+          "verify_ssl": "Only disable this for a known self-signed certificate. HTTP sends the API key in clear text."
         }
       }
     },
@@ -53,6 +60,20 @@
           "traffic_interval": "Traffic polling interval (seconds)",
           "enable_backups": "Monitor backup operations",
           "enable_fail2ban": "Monitor banned IP addresses"
+        }
+      },
+      "delete_history": {
+        "title": "Delete the state history?",
+        "description": "The client devices are removed when client monitoring is disabled. Should the recorded state history and statistics of the client entities be deleted as well?",
+        "data": {
+          "delete_history": "Delete the state history"
+        }
+      },
+      "continue_history": {
+        "title": "Continue the state history?",
+        "description": "The client entities still have a recorded state history. Should it be continued? Choose no to create new entity IDs and start a fresh history.",
+        "data": {
+          "continue_history": "Continue the history"
         }
       }
     }

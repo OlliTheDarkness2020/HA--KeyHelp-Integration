@@ -141,6 +141,9 @@ class KeyHelpClient:
             params=params,
             ssl=self._ssl,
             timeout=self.request_timeout,
+            # Do not follow redirects: aiohttp keeps custom headers such as
+            # X-API-Key on a cross-origin redirect, which would leak the key.
+            allow_redirects=False,
             **body,
         ) as response:
             text = await response.text()
@@ -193,6 +196,10 @@ class KeyHelpClient:
             raise KeyHelpAuthError(message or "Invalid API key")
         if status == 403:
             raise KeyHelpForbiddenError(message or "API access denied")
+        if 300 <= status < 400:
+            raise KeyHelpApiError(
+                status, code, message or "HTTP redirects are not followed"
+            )
         if status == 404:
             raise KeyHelpNotFound(status, code, message)
         raise KeyHelpApiError(status, code, message)

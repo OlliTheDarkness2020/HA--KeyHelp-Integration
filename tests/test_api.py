@@ -65,6 +65,21 @@ async def test_ping(hass) -> None:
         assert await client.async_ping() == "pong"
 
 
+async def test_redirects_are_not_followed(hass) -> None:
+    """Test that a redirect cannot leak the API key to another origin."""
+    client = KeyHelpClient(async_get_clientsession(hass), "keyhelp.example.com", "secret")
+    with aioresponses() as mock:
+        mock.get(
+            f"{BASE}/ping",
+            status=302,
+            headers={"Location": "https://evil.example/steal"},
+        )
+        with pytest.raises(KeyHelpApiError) as error:
+            await client.async_ping()
+        assert error.value.status == 302
+        assert mock.requests.get(("GET", URL("https://evil.example/steal"))) is None
+
+
 async def test_invalid_api_key(hass) -> None:
     """Test that a 401 response raises an auth error."""
     client = KeyHelpClient(async_get_clientsession(hass), "keyhelp.example.com", "secret")

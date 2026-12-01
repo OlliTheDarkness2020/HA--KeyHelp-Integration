@@ -139,8 +139,11 @@ verknüpft. Neue Kundenkonten erhalten ihre Entitäten automatisch beim nächste
 
 Der API-Schlüssel liegt im Klartext in der HA-Konfiguration (HA-Standard) und wird nur per
 HTTPS-Header übertragen. Die TLS-Prüfung sollte aktiv bleiben; HTTP ist nur in vertrauenswürdigen
-Netzen sinnvoll, die Integration warnt beim Start davor. Alle Dienste sind Administratoren
-vorbehalten; Aufrufe ohne Benutzerkontext (Automationen) bleiben erlaubt.
+Netzen sinnvoll, die Integration warnt beim Start davor. Der gespeicherte Schlüssel wird nicht in
+Formulare vorausgefüllt; beim Umkonfigurieren bedeutet ein leeres API-Key-Feld, dass der bestehende
+Schlüssel beibehalten wird. HTTP-Weiterleitungen werden nicht verfolgt, damit der Schlüssel nicht
+an ein anderes Ziel gelangen kann. Alle Dienste sind Administratoren vorbehalten; Aufrufe ohne
+Benutzerkontext (Automationen) bleiben erlaubt.
 
 Diagnosedateien enthalten personenbezogene Kundendaten (Benutzername, ggf. Name/E-Mail,
 Statistiken, Traffic). Sie sind für den Support gedacht und sollten nur mit passendem

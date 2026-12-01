@@ -29,6 +29,7 @@
           "verify_ssl": "SSL-Zertifikat prüfen"
         },
         "data_description": {
+          "api_key": "Leer lassen, um den bestehenden API-Schlüssel zu behalten.",
           "verify_ssl": "Nur bei einem bekannten, selbstsignierten Zertifikat deaktivieren. HTTP überträgt den API-Schlüssel unverschlüsselt."
         }
       }

@@ -161,6 +161,74 @@ async def test_reauth(hass) -> None:
     assert entry.data[CONF_API_KEY] == "new-key"
 
 
+def _api_key_field(schema) -> tuple:
+    """Return the API key marker and selector from a flow schema."""
+    for marker, selector in schema.schema.items():
+        if getattr(marker, "schema", None) == CONF_API_KEY:
+            return marker, selector
+    raise AssertionError("API key field not found")
+
+
+async def test_api_key_fields_are_masked_and_not_prefilled(hass) -> None:
+    """Test that no form exposes or prefills the stored API key."""
+    result = await _start_user_flow(hass)
+    _, selector = _api_key_field(result["data_schema"])
+    assert selector.config["type"] == "password"
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data=USER_INPUT,
+        options=MOCK_OPTIONS,
+        entry_id="test",
+    )
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": config_entries.SOURCE_REAUTH, "entry_id": entry.entry_id},
+        data=entry.data,
+    )
+    _, selector = _api_key_field(result["data_schema"])
+    assert selector.config["type"] == "password"
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": config_entries.SOURCE_RECONFIGURE, "entry_id": entry.entry_id},
+    )
+    marker, selector = _api_key_field(result["data_schema"])
+    assert selector.config["type"] == "password"
+    assert marker.default() == ""
+
+
+async def test_reconfigure_keeps_api_key_when_blank(hass) -> None:
+    """Test that an empty API key field keeps the stored secret."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data=USER_INPUT,
+        options=MOCK_OPTIONS,
+        entry_id="test",
+    )
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": config_entries.SOURCE_RECONFIGURE, "entry_id": entry.entry_id},
+    )
+    with aioresponses() as mock:
+        mock.get(f"{NEW_BASE}/ping", payload={"response": "pong"}, repeat=True)
+        mock.get(f"{NEW_BASE}/server", payload=SERVER_PAYLOAD, repeat=True)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {CONF_HOST: "new.example.com", CONF_VERIFY_SSL: True},
+        )
+        await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_HOST] == "new.example.com"
+    assert entry.data[CONF_API_KEY] == "secret"
+
+
 async def test_reconfigure(hass) -> None:
     """Test changing the host of an existing entry."""
     entry = MockConfigEntry(
