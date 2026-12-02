@@ -3,16 +3,16 @@
 
 **Deutsch** | [English](#en-audit)
 
-Dieses Dokument bewertet die KeyHelp-Integration für Home Assistant aus Sicherheits- und Robustheitssicht. Es beschreibt behobene Befunde, akzeptierte Restrisiken und offene funktionale Randfälle. Vertrauliche Zugangsdaten und Produktions-Hostnamen werden nicht wiedergegeben.
+Dieses Dokument bewertet die KeyHelp-Integration für Home Assistant aus Sicherheits- und Robustheitssicht. Es beschreibt behobene Befunde, akzeptierte Restrisiken und funktionale Randfälle. Vertrauliche Zugangsdaten und Produktions-Hostnamen werden nicht wiedergegeben.
 
 | Feld | Wert |
 | --- | --- |
-| Datum | 1. Dezember 2026 |
+| Datum | 2. Dezember 2026 |
 | Prüfgegenstand | KeyHelp Integration, Version 0.1.0, KeyHelp API v2.15 |
-| Codebasis | `2916359` (Sicherheitsfixes); Dokumentation danach |
-| Live-System | `e951e35`; der Fixstand `2916359` war zum Prüfzeitpunkt nicht ausgerollt |
-| Ergebnis | keine kritischen oder hohen Sicherheitslücken |
-| Umfang | statische Prüfung, Tests und ausschließlich lesende Live-Prüfungen |
+| Codebasis | `90d6ddc` (Fixes F-2 bis F-4); Dokumentation danach |
+| Live-System | `90d6ddc` auf einem separaten Entwicklungssystem; keine Produktionsinbetriebnahme |
+| Ergebnis | keine kritischen oder hohen Sicherheitslücken; F-2 bis F-4 behoben und live verifiziert |
+| Umfang | statische Prüfung, 64 Tests und kontrollierte Live-Prüfungen auf dem Entwicklungssystem |
 
 <a id="de-audit-toc"></a>
 ## Inhalt
@@ -32,9 +32,9 @@ Dieses Dokument bewertet die KeyHelp-Integration für Home Assistant aus Sicherh
 
 Die Integration weist **keine kritischen oder hohen Sicherheitslücken** auf. Die wichtigsten Angriffsflächen sind ein API-Schlüssel mit weitreichenden Rechten, ein optional abschaltbarer TLS-Schutz und die bewusst administrative Möglichkeit, einen beliebigen Host einzutragen.
 
-- **Behoben:** N-1 (API-Schlüssel im Formular), N-6 (Schlüssel bei Cross-Origin-Redirects), N-8 (verschluckte Fehler beim Löschen des Verlaufs), F-1 (unvollständige englische Übersetzungen).
+- **Behoben:** N-1 (API-Schlüssel im Formular), N-6 (Schlüssel bei Cross-Origin-Redirects), N-8 (verschluckte Fehler beim Löschen des Verlaufs), F-1 (unvollständige englische Übersetzungen), F-2 (explizit entladener Eintrag), F-3 (langsamer Verbindungstest) und F-4 (Steuerzeichen im API-Schlüssel).
 - **Akzeptiert beziehungsweise entschärft:** M-1, M-2, N-2 bis N-5, N-7 und I-1.
-- **Offen, funktional:** F-2, F-3 und F-4. Keiner dieser Punkte ist eine direkte Rechteausweitung.
+- **Live verifiziert:** F-2 bis F-4 auf einem separaten Entwicklungssystem mit Home Assistant 2026.11.3; es verbleiben keine offenen funktionalen Befunde.
 
 Für normale Home-Assistant-Benutzer entsteht keine direkte Privilegienerweiterung: Die schreibenden Dienste sind als administrative Dienste registriert. Automationen und systeminterne Aufrufe ohne Benutzerkontext können diese Prüfung jedoch umgehen; dieser Unterschied ist dokumentiert und sollte bei der Vergabe von Automationsrechten berücksichtigt werden.
 
@@ -56,9 +56,9 @@ Für normale Home-Assistant-Benutzer entsteht keine direkte Privilegienerweiteru
 **Methodik:**
 
 - manuelle Codeprüfung der sicherheitsrelevanten Pfade
-- automatisierte Tests mit `pytest` und `pytest-homeassistant-custom-component`
-- ausschließlich lesende Prüfung des Produktivsystems: API-Status, geladene Entitäten, Dienste, Protokolle und `ha core check`
-- Abgleich des ausgerollten Stands über Dateihashes; keine Schreib-, Neustart-, Sperr- oder Löschaktion
+- automatisierte Tests mit `pytest` und `pytest-homeassistant-custom-component` (64 Tests)
+- kontrollierte Live-Prüfungen auf einem separaten, ausdrücklich freigegebenen Entwicklungssystem: Deployment, Neustart, Deaktivieren und Reaktivieren des Eintrags, Config-Flow-Tests; keine Produktion
+- Abgleich des ausgerollten Stands über Dateihashes (17 von 17 Dateien)
 
 <a id="de-audit-trust"></a>
 ## 3. Vertrauensmodell
@@ -97,9 +97,9 @@ Der API-Schlüssel ist das zentrale Geheimnis. Wer ihn besitzt, kann im Rahmen d
 | ID | Schweregrad | Befund | Status |
 | --- | --- | --- | --- |
 | F-1 | Niedrig | Englische Übersetzungen unvollständig | behoben |
-| F-2 | Niedrig | Dienst mit explizit genanntem, nicht geladenem Eintrag | offen |
-| F-3 | Niedrig | Langsamer Verbindungstest im Config-Flow | offen |
-| F-4 | Niedrig | Ungültige Header-Zeichen im API-Schlüssel | offen |
+| F-2 | Niedrig | Dienst mit explizit genanntem, nicht geladenem Eintrag | behoben |
+| F-3 | Niedrig | Langsamer Verbindungstest im Config-Flow | behoben |
+| F-4 | Niedrig | Ungültige Header-Zeichen im API-Schlüssel | behoben |
 
 <a id="de-audit-security"></a>
 ## 5. Sicherheitsbefunde im Detail
@@ -179,52 +179,55 @@ Der API-Schlüssel ist das zentrale Geheimnis. Wer ihn besitzt, kann im Rahmen d
 
 ### F-2 – Dienst mit explizitem, nicht geladenem Eintrag
 
-**Status: offen.** Wird bei einem Dienstaufruf eine `config_entry`-ID angegeben, prüft die Auflösung Existenz und Domain, aber nicht den Ladezustand. Bei einem entladenen Eintrag kann der Zugriff auf `runtime_data` einen `AttributeError` auslösen.
+**Status: behoben.** `_resolve_entry()` prüft bei einem explizit genannten Eintrag jetzt `entry.state is ConfigEntryState.LOADED`. Ist der Eintrag nicht geladen, löst die Auflösung eine `ServiceValidationError` mit der Meldung `KeyHelp config entry is not loaded: <entry_id>` aus. Der Aufrufer erhält dadurch einen kontrollierten `service_validation_error` statt eines `AttributeError`.
 
-**Auswirkung:** Statt einer verständlichen Dienstvalidierung erscheint ein interner Fehler. **Empfohlene Behebung:** Ladezustand prüfen und eine `ServiceValidationError` mit klarer Meldung ausgeben; einen Regressionstest ergänzen.
+**Auswirkung vor der Behebung:** Statt einer verständlichen Dienstvalidierung erschien ein interner Fehler. **Verifikation:** Auf dem Entwicklungssystem wurde der Eintrag deaktiviert, der Dienst aufgerufen und die klare Validierungsmeldung empfangen; anschließend wurde der Eintrag erfolgreich reaktiviert. Ein Regressionstest deckt den Fall ab.
 
 ### F-3 – Langsamer Verbindungstest im Config-Flow
 
-**Status: offen, nicht sicherheitskritisch.** Der Verbindungstest verwendet standardmäßig Wiederholungen und einen langen Timeout. Bei einem nicht erreichbaren Server kann die Oberfläche dadurch etwa 94 Sekunden warten (drei Versuche à 30 Sekunden plus Wartezeiten).
+**Status: behoben, nicht sicherheitskritisch.** Der Config-Flow erzeugt den Prüf-Client mit `FIRST_REFRESH_TIMEOUT` (15 Sekunden) und setzt `retry = False`. Der erste Verbindungstest führt damit genau einen Versuch aus; erst der reguläre Client nach erfolgreicher Einrichtung verwendet den normalen 30-Sekunden-Timeout und die Wiederholungslogik.
 
-**Auswirkung:** Die Einrichtung wirkt lange blockiert. **Empfohlene Behebung:** Für den ersten Test Wiederholungen deaktivieren und einen kürzeren Timeout verwenden; danach den normalen Client konfigurieren.
+**Auswirkung vor der Behebung:** Die Einrichtung konnte bei einem nicht erreichbaren Server mehrere Minuten blockiert wirken; live wurden rund 133 Sekunden beobachtet. **Verifikation:** Mit einem nicht erreichbaren Testhost erschien die Fehlermeldung nach **15,3 Sekunden**. Ein Test stellt sicher, dass nur eine Anfrage gesendet, `retry` deaktiviert und der 15-Sekunden-Timeout verwendet wird.
 
 ### F-4 – API-Schlüssel mit ungültigen Header-Zeichen
 
-**Status: offen, gering.** Enthält der API-Schlüssel Zeichen, die aiohttp in einem HTTP-Header nicht akzeptiert, kann ein `ValueError` außerhalb der behandelten `KeyHelpError`-Pfade auftreten.
+**Status: behoben, gering.** Der `KeyHelpClient` validiert den Schlüssel vor dem ersten Request. Nicht-Strings sowie Zeichen mit `ord < 0x20` oder `ord == 0x7F` lösen `KeyHelpInvalidApiKey` aus. Der Config-Flow fängt diese Ausnahme vor dem allgemeinen `ValueError` ab und liefert `{"base": "invalid_api_key"}`.
 
-**Auswirkung:** Der Config-Flow oder eine Anfrage kann mit einem unerwarteten Fehler abbrechen. **Empfohlene Behebung:** Schlüssel vor der Verwendung validieren und `ValueError` in eine verständliche Validierungs- beziehungsweise API-Fehlermeldung übersetzen.
+**Auswirkung vor der Behebung:** Der Config-Flow oder eine Anfrage konnte mit einem unerwarteten `ValueError` abbrechen. **Verifikation:** Auf dem Entwicklungssystem wurden ein Zeilenumbruch und ein `0x01`-Steuerzeichen im Schlüssel über den Config-Flow eingespeist; beide Male erschien `invalid_api_key`, ohne dass eine KeyHelp-Anfrage gesendet wurde. Parameterisierte Tests decken Zeilenumbruch, Wagenrücklauf und Nullbyte ab.
 
 <a id="de-audit-verification"></a>
 ## 7. Durchgeführte Prüfungen
 
 | Prüfung | Ergebnis |
 | --- | --- |
-| Testsuite | **58 Tests bestanden** |
+| Testsuite | **64 Tests bestanden** |
 | Python-Kompilierung | erfolgreich |
 | Abhängigkeiten | `pip check` ohne gebrochene Anforderungen |
 | JSON-Dateien | 5 von 5 gültig |
 | Übersetzungs-Parität | `strings.json`, Deutsch und Englisch schlüsselgleich |
 | Geheimnis-Suche | keine fest eingebauten Schlüssel oder Passwörter gefunden |
-| Live-API | HTTP 200 auf dem API-Endpunkt |
-| Config Entry | geladen |
-| Entitäten | 40 KeyHelp-Entitäten, keine nicht verfügbar |
+| Live-API | erfolgreicher KeyHelp-API-Aufruf über den geladenen Eintrag |
+| Config Entry | geladen; ein KeyHelp-Eintrag |
+| Entitäten | 41 registriert, 40 mit Zustand, keine nicht verfügbar |
 | Dienste | 4 Dienste registriert |
 | Home-Assistant-Konfiguration | `ha core check` erfolgreich |
-| Deployment-Abgleich | 17 von 17 Dateien hashgleich mit dem Live-Stand `e951e35` |
+| Deployment-Abgleich | 17 von 17 Dateien hashgleich mit `90d6ddc` auf dem Entwicklungssystem |
+| Live-Retest F-2 | deaktivierter Eintrag liefert `service_validation_error`; Reaktivierung erfolgreich |
+| Live-Retest F-3 | nicht erreichbarer Host liefert die Fehlermeldung nach 15,3 Sekunden |
+| Live-Retest F-4 | Steuerzeichen im Schlüssel liefert `invalid_api_key` |
 
 > [!IMPORTANT]
-> Die Live-Prüfung erfolgte ausschließlich lesend. Der geprüfte Fixstand `2916359` war zum Prüfzeitpunkt **nicht** auf dem Produktivsystem ausgerollt. Die Live-Prüfung bestätigt daher den alten Stand `e951e35`, nicht die Wirksamkeit der Fixes im Produktivbetrieb.
+> Die Live-Prüfung erfolgte auf einem separaten, ausdrücklich freigegebenen Entwicklungssystem mit Home Assistant 2026.11.3. Der Fixstand `90d6ddc` wurde dort ausgerollt, per Dateihash geprüft und F-2 bis F-4 wurden erneut getestet. Eine Produktionsinbetriebnahme war nicht Teil der Prüfung.
 
 <a id="de-audit-recommendations"></a>
 ## 8. Empfehlungen
 
 **Vor einem Release oder Deployment:**
 
-1. F-2 beheben: Ladezustand des explizit genannten Eintrags prüfen und verständlich validieren.
-2. F-3 beheben: Config-Flow-Test ohne Wiederholungen und mit kurzem Timeout ausführen.
-3. F-4 beheben: API-Schlüssel validieren und `ValueError` kontrolliert behandeln.
-4. Die Fixes N-1, N-6, N-8 und F-1 erst nach Freigabe, Backup und Deployment-Prüfung ausrollen.
+1. Die 64 Regressionstests in der CI ausführen und den geprüften Stand `90d6ddc` unverändert deployen.
+2. Vor dem Produktionsrollout Backup und Rückweg anlegen, Dateihashes erneut abgleichen und `ha core check` ausführen.
+3. Die produktionsspezifische TLS- und KeyHelp-Konfiguration prüfen, insbesondere Zertifikatsprüfung und IP-Freigabe des API-Schlüssels.
+4. Nach dem Deployment Config Entry, Entitäten, Dienste und Logs prüfen; bei Auffälligkeiten den vorherigen Stand zurückspielen.
 
 **Betrieb:**
 
@@ -239,7 +242,7 @@ Der API-Schlüssel ist das zentrale Geheimnis. Wer ihn besitzt, kann im Rahmen d
 
 Für den vorgesehenen Betrieb in einem vertrauenswürdigen Netz ist das Risiko **akzeptabel, aber nicht frei von Restrisiken**. Es gibt keine kritischen oder hohen Befunde. Die mittleren Risiken betreffen die Speicherung des Schlüssels und den optionalen TLS-Schutz; beide sind architektonisch beziehungsweise betrieblich bedingt und durch klare Betriebsauflagen beherrschbar.
 
-Die offenen funktionalen Befunde F-2 bis F-4 sind keine direkten Sicherheitslücken, sollten aber vor einem breiten Release behoben werden. Die Integration sollte erst dann als produktionsreif für alle Benutzer gelten, wenn diese Punkte geschlossen und der Fixstand kontrolliert ausgerollt ist.
+Die zuvor offenen funktionalen Befunde F-2 bis F-4 sind behoben und auf dem Entwicklungssystem verifiziert. Sie waren keine direkten Sicherheitslücken. Für einen breiten Produktionseinsatz bleibt der Fixstand kontrolliert auszurollen, per Dateihash zu prüfen und anschließend anhand von Logs, Eintrag, Entitäten und Diensten zu verifizieren.
 
 ---
 
@@ -248,16 +251,16 @@ Die offenen funktionalen Befunde F-2 bis F-4 sind keine direkten Sicherheitslüc
 
 [Deutsch](#de-audit) | **English**
 
-This document assesses the KeyHelp integration for Home Assistant from a security and robustness perspective. It describes fixed findings, accepted residual risks and open functional edge cases. Confidential credentials and production hostnames are not reproduced.
+This document assesses the KeyHelp integration for Home Assistant from a security and robustness perspective. It describes fixed findings, accepted residual risks and functional edge cases. Confidential credentials and production hostnames are not reproduced.
 
 | Field | Value |
 | --- | --- |
-| Date | 1 December 2026 |
+| Date | 2 December 2026 |
 | Subject | KeyHelp integration, version 0.1.0, KeyHelp API v2.15 |
-| Code base | `2916359` (security fixes); documentation afterwards |
-| Live system | `e951e35`; the fixed code `2916359` was not deployed at audit time |
-| Result | no critical or high security vulnerabilities |
-| Scope | static review, tests and read-only live checks only |
+| Code base | `90d6ddc` (F-2 to F-4 fixes); documentation afterwards |
+| Live system | `90d6ddc` on a separate development system; no production rollout |
+| Result | no critical or high security vulnerabilities; F-2 to F-4 fixed and live-verified |
+| Scope | static review, 64 tests and controlled live checks on the development system |
 
 <a id="en-audit-toc"></a>
 ## Table of Contents
@@ -277,9 +280,9 @@ This document assesses the KeyHelp integration for Home Assistant from a securit
 
 The integration has **no critical or high security vulnerabilities**. The main attack surfaces are an API key with broad permissions, optionally disabled TLS protection, and the deliberately administrative ability to enter an arbitrary host.
 
-- **Fixed:** N-1 (API key in the form), N-6 (key on cross-origin redirects), N-8 (swallowed history deletion errors), F-1 (incomplete English translations).
+- **Fixed:** N-1 (API key in the form), N-6 (key on cross-origin redirects), N-8 (swallowed history deletion errors), F-1 (incomplete English translations), F-2 (explicitly unloaded entry), F-3 (slow connection test) and F-4 (control characters in the API key).
 - **Accepted or mitigated:** M-1, M-2, N-2 through N-5, N-7 and I-1.
-- **Open, functional:** F-2, F-3 and F-4. None of these is a direct privilege escalation.
+- **Live-verified:** F-2 to F-4 on a separate development system running Home Assistant 2026.11.3; no open functional findings remain.
 
 Normal Home Assistant users gain no direct privilege escalation: write services are registered as administrative services. Automations and system calls without a user context can bypass this check; the difference is documented and should be considered when granting automation permissions.
 
@@ -301,9 +304,9 @@ Normal Home Assistant users gain no direct privilege escalation: write services 
 **Method:**
 
 - manual review of security-relevant code paths
-- automated tests with `pytest` and `pytest-homeassistant-custom-component`
-- read-only checks of the production system: API status, loaded entities, services, logs and `ha core check`
-- deployment comparison through file hashes; no write, restart, suspension or deletion action
+- automated tests with `pytest` and `pytest-homeassistant-custom-component` (64 tests)
+- controlled live checks on a separate, explicitly authorised development system: deployment, restart, disabling and re-enabling the entry, config-flow tests; no production
+- deployment comparison through file hashes (17 of 17 files)
 
 <a id="en-audit-trust"></a>
 ## 3. Trust model
@@ -342,9 +345,9 @@ The API key is the central secret. Anyone who possesses it can read and write wi
 | ID | Severity | Finding | Status |
 | --- | --- | --- | --- |
 | F-1 | Low | Incomplete English translations | fixed |
-| F-2 | Low | Service with an explicitly named, unloaded entry | open |
-| F-3 | Low | Slow connection test in the config flow | open |
-| F-4 | Low | Invalid header characters in the API key | open |
+| F-2 | Low | Service with an explicitly named, unloaded entry | fixed |
+| F-3 | Low | Slow connection test in the config flow | fixed |
+| F-4 | Low | Invalid header characters in the API key | fixed |
 
 <a id="en-audit-security"></a>
 ## 5. Detailed security findings
@@ -424,52 +427,55 @@ The API key is the central secret. Anyone who possesses it can read and write wi
 
 ### F-2 – Service with an explicitly named, unloaded entry
 
-**Status: open.** When a service call specifies a `config_entry` ID, resolution checks existence and domain but not the load state. For an unloaded entry, accessing `runtime_data` can raise an `AttributeError`.
+**Status: fixed.** For an explicitly named entry, `_resolve_entry()` now checks `entry.state is ConfigEntryState.LOADED`. If the entry is not loaded, resolution raises a `ServiceValidationError` with the message `KeyHelp config entry is not loaded: <entry_id>`. The caller therefore receives a controlled `service_validation_error` instead of an `AttributeError`.
 
-**Impact:** An internal error appears instead of clear service validation. **Recommended fix:** Check the load state and raise a `ServiceValidationError` with a clear message; add a regression test.
+**Impact before the fix:** An internal error appeared instead of clear service validation. **Verification:** On the development system, the entry was disabled, the service was called and the clear validation message was returned; the entry was then successfully re-enabled. A regression test covers this case.
 
 ### F-3 – Slow connection test in the config flow
 
-**Status: open, not security-critical.** The connection test uses retries and a long timeout by default. With an unreachable server, the UI can wait about 94 seconds (three attempts of 30 seconds plus delays).
+**Status: fixed, not security-critical.** The config flow builds the validation client with `FIRST_REFRESH_TIMEOUT` (15 seconds) and sets `retry = False`. The initial connection test therefore performs exactly one attempt; only the regular client after successful setup uses the normal 30-second timeout and retry logic.
 
-**Impact:** Setup appears blocked for a long time. **Recommended fix:** Disable retries and use a shorter timeout for the first test; configure the normal client afterwards.
+**Impact before the fix:** Setup could appear blocked for several minutes when the server was unreachable; approximately 133 seconds were observed live. **Verification:** With an unreachable test host, the error message appeared after **15.3 seconds**. A test ensures that exactly one request is sent, `retry` is disabled and the 15-second timeout is used.
 
 ### F-4 – API key with invalid header characters
 
-**Status: open, low.** If the API key contains characters that aiohttp does not accept in an HTTP header, a `ValueError` can occur outside the handled `KeyHelpError` paths.
+**Status: fixed, low.** `KeyHelpClient` validates the key before the first request. Non-strings and characters with `ord < 0x20` or `ord == 0x7F` raise `KeyHelpInvalidApiKey`. The config flow catches this exception before the generic `ValueError` and returns `{"base": "invalid_api_key"}`.
 
-**Impact:** The config flow or a request can abort with an unexpected error. **Recommended fix:** Validate the key before use and translate `ValueError` into a clear validation or API error.
+**Impact before the fix:** The config flow or a request could abort with an unexpected `ValueError`. **Verification:** On the development system, a newline and a `0x01` control character were submitted as the API key through the config flow; both returned `invalid_api_key` without sending a KeyHelp request. Parameterised tests cover newline, carriage return and null byte.
 
 <a id="en-audit-verification"></a>
 ## 7. Verification
 
 | Check | Result |
 | --- | --- |
-| Test suite | **58 tests passed** |
+| Test suite | **64 tests passed** |
 | Python compilation | successful |
 | Dependencies | `pip check` without broken requirements |
 | JSON files | 5 of 5 valid |
 | Translation parity | `strings.json`, German and English have identical keys |
 | Secret scan | no hard-coded keys or passwords found |
-| Live API | HTTP 200 on the API endpoint |
-| Config entry | loaded |
-| Entities | 40 KeyHelp entities, none unavailable |
+| Live API | successful KeyHelp API call through the loaded entry |
+| Config entry | loaded; one KeyHelp entry |
+| Entities | 41 registered, 40 with state, none unavailable |
 | Services | 4 services registered |
 | Home Assistant configuration | `ha core check` successful |
-| Deployment comparison | 17 of 17 files hash-equal to live `e951e35` |
+| Deployment comparison | 17 of 17 files hash-equal to `90d6ddc` on the development system |
+| Live retest F-2 | disabled entry returns `service_validation_error`; re-enable succeeds |
+| Live retest F-3 | unreachable host returns the error after 15.3 seconds |
+| Live retest F-4 | control character in the key returns `invalid_api_key` |
 
 > [!IMPORTANT]
-> The live check was read-only. The audited fix level `2916359` was **not** deployed to the production system at audit time. The live check therefore confirms the old `e951e35` state, not the effectiveness of the fixes in production.
+> The live check took place on a separate, explicitly authorised development system running Home Assistant 2026.11.3. The fix level `90d6ddc` was deployed there, verified by file hash and F-2 to F-4 were retested. A production rollout was not part of the review.
 
 <a id="en-audit-recommendations"></a>
 ## 8. Recommendations
 
 **Before a release or deployment:**
 
-1. Fix F-2: validate the load state of an explicitly named entry and return a clear validation error.
-2. Fix F-3: run the config-flow test without retries and with a short timeout.
-3. Fix F-4: validate the API key and handle `ValueError` in a controlled way.
-4. Deploy N-1, N-6, N-8 and F-1 only after approval, backup and deployment verification.
+1. Run the 64 regression tests in CI and deploy the verified `90d6ddc` state unchanged.
+2. Before a production rollout, create a backup and rollback path, compare file hashes again and run `ha core check`.
+3. Review the production-specific TLS and KeyHelp configuration, especially certificate verification and the API key's IP allow-list.
+4. After deployment, check the config entry, entities, services and logs; restore the previous state if anything looks wrong.
 
 **Operations:**
 
@@ -484,7 +490,7 @@ The API key is the central secret. Anyone who possesses it can read and write wi
 
 For the intended operation on a trusted network, the risk is **acceptable but not free of residual risk**. There are no critical or high findings. The medium risks concern key storage and optional TLS protection; both are architectural or operational and can be managed through clear operating requirements.
 
-The open functional findings F-2 through F-4 are not direct security vulnerabilities, but should be fixed before a broad release. The integration should be considered production-ready for all users only after these points are closed and the fixed code has been deployed under control.
+The previously open functional findings F-2 through F-4 are fixed and verified on the development system. They were not direct security vulnerabilities. For broad production use, the fix level still needs to be deployed under control, checked by file hash and verified afterwards through logs, the entry, entities and services.
 
 ---
 
