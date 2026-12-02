@@ -505,3 +505,9 @@ The full analysis, fixed findings and remaining risks are documented in the [sec
 ---
 
 [Back to top](#de)
+
+---
+
+**Copyright 2026 - OlliTheDarkness2020**
+
+Veröffentlicht durch SkriptFactory

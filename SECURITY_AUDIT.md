@@ -495,3 +495,9 @@ The previously open functional findings F-2 through F-4 are fixed and verified o
 ---
 
 [Back to top](#de-audit)
+
+---
+
+**Copyright 2026 - OlliTheDarkness2020**
+
+Veröffentlicht durch SkriptFactory
