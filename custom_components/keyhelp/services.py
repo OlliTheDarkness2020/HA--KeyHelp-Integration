@@ -59,6 +59,10 @@ def _resolve_entry(hass: HomeAssistant, call: ServiceCall) -> Any:
         entry = hass.config_entries.async_get_entry(entry_id)
         if entry is None or entry.domain != DOMAIN:
             raise ServiceValidationError(f"Unknown KeyHelp config entry: {entry_id}")
+        if entry.state is not ConfigEntryState.LOADED:
+            raise ServiceValidationError(
+                f"KeyHelp config entry is not loaded: {entry_id}"
+            )
         return entry
 
     entries = [

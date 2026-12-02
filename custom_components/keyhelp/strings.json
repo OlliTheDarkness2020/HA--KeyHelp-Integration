@@ -36,6 +36,7 @@
     },
     "error": {
       "invalid_host": "The host name is invalid.",
+      "invalid_api_key": "The API key contains invalid control characters.",
       "invalid_auth": "The API key is invalid.",
       "ip_not_allowed": "The API key is not allowed for this IP address. Check the IP restriction of the key.",
       "cannot_connect": "Cannot connect to the KeyHelp server.",

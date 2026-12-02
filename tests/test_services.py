@@ -142,6 +142,27 @@ async def test_reboot(hass) -> None:
         )
 
 
+async def test_explicit_unloaded_entry_is_rejected(hass) -> None:
+    """Test that an explicit but unloaded entry returns a validation error."""
+    from custom_components.keyhelp import async_setup
+
+    assert await async_setup(hass, {})
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data=ENTRY_DATA,
+        entry_id="unloaded",
+    )
+    entry.add_to_hass(hass)
+
+    with pytest.raises(ServiceValidationError, match="not loaded"):
+        await hass.services.async_call(
+            DOMAIN,
+            "reboot_server",
+            {"config_entry": entry.entry_id},
+            blocking=True,
+        )
+
+
 async def test_services_require_admin(hass) -> None:
     """Test that a non admin user cannot call the services."""
     with aioresponses() as mock:

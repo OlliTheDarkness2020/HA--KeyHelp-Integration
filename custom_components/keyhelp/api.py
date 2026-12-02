@@ -39,6 +39,10 @@ class KeyHelpForbiddenError(KeyHelpError):
     """Raised when the API key is not allowed for this IP address (HTTP 403)."""
 
 
+class KeyHelpInvalidApiKey(KeyHelpError, ValueError):
+    """Raised when an API key cannot be safely sent in an HTTP header."""
+
+
 class KeyHelpApiError(KeyHelpError):
     """Raised for any other error response of the API."""
 
@@ -53,6 +57,15 @@ class KeyHelpApiError(KeyHelpError):
 
 class KeyHelpNotFound(KeyHelpApiError):
     """Raised when the requested resource does not exist (HTTP 404)."""
+
+
+def _validate_api_key(api_key: str) -> str:
+    """Reject API keys that cannot be safely encoded as a header value."""
+    if not isinstance(api_key, str):
+        raise KeyHelpInvalidApiKey("API key must be a string")
+    if any(ord(char) < 0x20 or ord(char) == 0x7F for char in api_key):
+        raise KeyHelpInvalidApiKey("API key contains control characters")
+    return api_key
 
 
 def normalize_base_url(host: str) -> str:
@@ -104,11 +117,11 @@ class KeyHelpClient:
     ) -> None:
         """Initialize the client."""
         self._session = session
-        self._api_key = api_key
         self._ssl: bool | None = None if verify_ssl else False
         self.request_timeout = request_timeout
         self.retry = True
         self.base_url = normalize_base_url(host)
+        self._api_key = _validate_api_key(api_key)
 
     @property
     def hostname(self) -> str:

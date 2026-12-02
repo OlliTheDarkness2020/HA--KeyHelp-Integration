@@ -36,6 +36,7 @@
     },
     "error": {
       "invalid_host": "Der Hostname ist ungültig.",
+      "invalid_api_key": "Der API-Schlüssel enthält ungültige Steuerzeichen.",
       "invalid_auth": "Der API-Schlüssel ist ungültig.",
       "ip_not_allowed": "Der API-Schlüssel ist für diese IP-Adresse nicht freigegeben. Prüfen Sie die IP-Beschränkung des Schlüssels.",
       "cannot_connect": "Verbindung zum KeyHelp-Server nicht möglich.",

@@ -20,11 +20,13 @@ from homeassistant.helpers.selector import (
 )
 
 from .api import (
+    FIRST_REFRESH_TIMEOUT,
     KeyHelpAuthError,
     KeyHelpClient,
     KeyHelpConnectionError,
     KeyHelpError,
     KeyHelpForbiddenError,
+    KeyHelpInvalidApiKey,
     normalize_base_url,
 )
 from .const import (
@@ -164,7 +166,13 @@ async def _async_validate(
             str(data[CONF_HOST]),
             str(data[CONF_API_KEY]),
             bool(data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL)),
+            request_timeout=FIRST_REFRESH_TIMEOUT,
         )
+        # A form submission must not block on the full retry chain. The user
+        # can resubmit immediately, and the first refresh uses the same bound.
+        client.retry = False
+    except KeyHelpInvalidApiKey:
+        return str(data.get(CONF_HOST, "")), {"base": "invalid_api_key"}
     except ValueError:
         return str(data.get(CONF_HOST, "")), {"base": "invalid_host"}
 

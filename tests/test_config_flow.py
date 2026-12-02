@@ -81,6 +81,17 @@ async def test_user_flow_invalid_auth(hass) -> None:
     assert result["errors"] == {"base": "invalid_auth"}
 
 
+async def test_user_flow_rejects_invalid_api_key_characters(hass) -> None:
+    """Test that an API key with control characters is rejected."""
+    result = await _start_user_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {**USER_INPUT, CONF_API_KEY: "bad\nkey"},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "invalid_api_key"}
+
+
 async def test_user_flow_ip_not_allowed(hass) -> None:
     """Test an API key that is restricted to another IP address."""
     result = await _start_user_flow(hass)
@@ -105,6 +116,35 @@ async def test_user_flow_cannot_connect(hass) -> None:
         )
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "cannot_connect"}
+
+
+async def test_user_flow_connection_test_does_not_retry(hass, monkeypatch) -> None:
+    """Test that the connection check is bounded and sent only once."""
+    from custom_components.keyhelp import config_flow as flow_module
+    from custom_components.keyhelp.api import FIRST_REFRESH_TIMEOUT, KeyHelpClient
+
+    calls: list[int] = []
+    instances: list[KeyHelpClient] = []
+
+    class RecordingClient(KeyHelpClient):
+        def __init__(self, *args, **kwargs) -> None:
+            super().__init__(*args, **kwargs)
+            instances.append(self)
+
+        async def _send(self, *args, **kwargs):
+            calls.append(1)
+            raise aiohttp.ClientConnectionError("offline")
+
+    monkeypatch.setattr(flow_module, "KeyHelpClient", RecordingClient)
+    hostname, errors = await flow_module._async_validate(hass, USER_INPUT)
+
+    assert (hostname, errors) == (
+        "keyhelp.example.com",
+        {"base": "cannot_connect"},
+    )
+    assert len(calls) == 1
+    assert instances[0].retry is False
+    assert instances[0].request_timeout.total == FIRST_REFRESH_TIMEOUT.total
 
 
 async def test_user_flow_invalid_host(hass) -> None:

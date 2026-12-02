@@ -16,6 +16,7 @@ from custom_components.keyhelp.api import (
     KeyHelpClient,
     KeyHelpConnectionError,
     KeyHelpForbiddenError,
+    KeyHelpInvalidApiKey,
     KeyHelpNotFound,
     normalize_base_url,
 )
@@ -55,6 +56,17 @@ def test_normalize_base_url_invalid(host: str) -> None:
     """Test that invalid hosts are rejected."""
     with pytest.raises(ValueError):
         normalize_base_url(host)
+
+
+@pytest.mark.parametrize("api_key", ["bad\nkey", "bad\rkey", "bad\x00key"])
+async def test_api_key_header_control_characters_are_rejected(hass, api_key) -> None:
+    """Test that control characters cannot reach the HTTP header layer."""
+    with pytest.raises(KeyHelpInvalidApiKey, match="control"):
+        KeyHelpClient(
+            async_get_clientsession(hass),
+            "keyhelp.example.com",
+            api_key,
+        )
 
 
 async def test_ping(hass) -> None:
