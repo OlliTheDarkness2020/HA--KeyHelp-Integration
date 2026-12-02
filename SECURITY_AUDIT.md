@@ -13,7 +13,7 @@ Dieses Dokument bewertet die KeyHelp-Integration für Home Assistant aus Sicherh
 | Feld | Wert |
 | --- | --- |
 | Datum | 2. Dezember 2026 |
-| Prüfgegenstand | KeyHelp Integration, Version 0.1.0, KeyHelp API v2.15 |
+| Prüfgegenstand | KeyHelp Integration, Version 0.34.7, KeyHelp API v2.15 |
 | Codebasis | `8727c7d` |
 | Live-System | separates Entwicklungssystem mit Home Assistant 2026.11.3; keine Produktionsinbetriebnahme |
 | Ergebnis | keine kritischen oder hohen Sicherheitslücken; 68 Tests bestanden |
@@ -241,7 +241,7 @@ This document assesses the KeyHelp integration for Home Assistant from a securit
 | Field | Value |
 | --- | --- |
 | Date | 2 December 2026 |
-| Subject | KeyHelp integration, version 0.1.0, KeyHelp API v2.15 |
+| Subject | KeyHelp integration, version 0.34.7, KeyHelp API v2.15 |
 | Code base | `8727c7d` |
 | Live system | separate development system with Home Assistant 2026.11.3; no production rollout |
 | Result | no critical or high security vulnerabilities; 68 tests passed |
