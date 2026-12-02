@@ -1,0 +1,87 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements_test.txt
+
+      - name: Check version consistency
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import pathlib
+          import re
+          import sys
+
+          tag = os.environ["TAG"]
+          if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+              sys.exit(f"Tag {tag} does not match vX.Y.Z")
+          expected = tag[1:]
+
+          manifest = json.loads(
+              pathlib.Path("custom_components/keyhelp/manifest.json").read_text(encoding="utf-8")
+          )
+          if manifest["version"] != expected:
+              sys.exit(f"manifest.json has {manifest['version']}, tag is {expected}")
+
+          pyproject = pathlib.Path("pyproject.toml").read_text(encoding="utf-8")
+          match = re.search(r'^version = "([^"]+)"', pyproject, re.MULTILINE)
+          if match is None or match.group(1) != expected:
+              sys.exit(f"pyproject.toml version is {match.group(1) if match else 'missing'}, tag is {expected}")
+
+          print(f"Version {expected} is consistent.")
+          PY
+
+      - name: Install requirements
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements_test.txt
+          python -m pip check
+
+      - name: Run tests
+        run: python -m pytest -q
+
+      - name: Build archive
+        run: |
+          mkdir -p dist
+          cd custom_components/keyhelp
+          zip -r "../../dist/keyhelp.zip" . \
+            -x "__pycache__/*" "*.pyc"
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist/keyhelp.zip
+            README.pdf
+            SECURITY_AUDIT.pdf
+          append_body: |
+            Installationshinweise stehen im [Benutzerhandbuch](README.md).
+            Installation notes are in the [user guide](README.md).
+
+            Der Haftungsausschluss gilt auch für diese Veröffentlichung:
+            Trotz gewissenhafter Programmierung und sorgfältiger Prüfung wird bei Problemen, Datenverlust, etc. keinerlei Haftung übernommen ! Die Nutzung erfolgt auf eigene Gefahr.

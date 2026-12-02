@@ -1,0 +1,53 @@
+name: Validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HASSFEST_IMAGE: ghcr.io/home-assistant/hassfest:2024.12.3
+
+jobs:
+  hassfest:
+    name: Hassfest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Pin the hassfest runner image so a later upstream schema change
+      # cannot turn the check red on its own. The pinned release understands
+      # every manifest key used by this integration.
+      - name: Pull hassfest
+        run: docker pull "$HASSFEST_IMAGE"
+
+      - name: Run hassfest
+        run: docker run --rm -v "$PWD:/github/workspace" "$HASSFEST_IMAGE"
+
+  hacs:
+    name: HACS
+    # HACS only accepts public repositories. This check activates automatically
+    # once the repository is public; private repositories keep the job skipped.
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: HACS validation
+        uses: hacs/action@main
+        with:
+          category: integration

@@ -1,0 +1,314 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Mit KeyHelp verbinden",
+        "description": "Aktivieren Sie die API im KeyHelp-Panel (Adminbereich, Konfiguration, API), erzeugen Sie einen API-Schlüssel und geben Sie die IP-Adresse von Home Assistant für diesen Schlüssel frei.",
+        "data": {
+          "host": "Host (Hostname oder IP-Adresse)",
+          "api_key": "API-Schlüssel",
+          "verify_ssl": "SSL-Zertifikat prüfen"
+        },
+        "data_description": {
+          "verify_ssl": "Nur bei einem bekannten, selbstsignierten Zertifikat deaktivieren. HTTP überträgt den API-Schlüssel unverschlüsselt."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Erneut bei KeyHelp anmelden",
+        "description": "Der API-Schlüssel wird nicht mehr akzeptiert. Geben Sie einen gültigen API-Schlüssel ein.",
+        "data": {
+          "api_key": "API-Schlüssel"
+        }
+      },
+      "reconfigure": {
+        "title": "KeyHelp neu konfigurieren",
+        "description": "Aktualisieren Sie die Verbindungseinstellungen dieses KeyHelp-Servers.",
+        "data": {
+          "host": "Host (Hostname oder IP-Adresse)",
+          "api_key": "API-Schlüssel",
+          "verify_ssl": "SSL-Zertifikat prüfen"
+        },
+        "data_description": {
+          "api_key": "Leer lassen, um den bestehenden API-Schlüssel zu behalten.",
+          "verify_ssl": "Nur bei einem bekannten, selbstsignierten Zertifikat deaktivieren. HTTP überträgt den API-Schlüssel unverschlüsselt."
+        }
+      }
+    },
+    "error": {
+      "invalid_host": "Der Hostname ist ungültig.",
+      "invalid_api_key": "Der API-Schlüssel enthält ungültige Steuerzeichen.",
+      "invalid_auth": "Der API-Schlüssel ist ungültig.",
+      "ip_not_allowed": "Der API-Schlüssel ist für diese IP-Adresse nicht freigegeben. Prüfen Sie die IP-Beschränkung des Schlüssels.",
+      "cannot_connect": "Verbindung zum KeyHelp-Server nicht möglich.",
+      "unknown": "Unerwarteter Fehler."
+    },
+    "abort": {
+      "already_configured": "Dieser Server ist bereits eingerichtet.",
+      "reauth_successful": "Die erneute Anmeldung war erfolgreich.",
+      "reconfigure_successful": "Die Neukonfiguration war erfolgreich.",
+      "unknown": "Unerwarteter Fehler."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "KeyHelp-Optionen",
+        "description": "Konfigurieren Sie die Abfrageintervalle und die überwachten Bereiche.",
+        "data": {
+          "scan_interval": "Abfrageintervall Server (Sekunden)",
+          "enable_clients": "Kundenkonten überwachen",
+          "clients_interval": "Abfrageintervall Kunden (Sekunden)",
+          "traffic_interval": "Abfrageintervall Traffic (Sekunden)",
+          "enable_backups": "Sicherungsvorgänge überwachen",
+          "enable_fail2ban": "Gesperrte IP-Adressen überwachen"
+        }
+      },
+      "delete_history": {
+        "title": "Zustandsverlauf löschen?",
+        "description": "Beim Ausschalten der Kundenüberwachung werden die Client-Geräte entfernt. Soll der bisherige Zustandsverlauf samt Statistiken der Kunden-Entitäten gelöscht werden?",
+        "data": {
+          "delete_history": "Zustandsverlauf löschen"
+        }
+      },
+      "continue_history": {
+        "title": "Zustandsverlauf fortsetzen?",
+        "description": "Für die Kunden-Entitäten ist noch ein Zustandsverlauf vorhanden. Soll dieser fortgesetzt werden? Bei „Nein“ werden neue Entity-IDs erzeugt und der Verlauf startet neu.",
+        "data": {
+          "continue_history": "Verlauf fortsetzen"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "uptime": {
+        "name": "Laufzeit"
+      },
+      "load_1m": {
+        "name": "Last (1 Minute)"
+      },
+      "load_5m": {
+        "name": "Last (5 Minuten)"
+      },
+      "load_15m": {
+        "name": "Last (15 Minuten)"
+      },
+      "load_percent": {
+        "name": "Auslastung"
+      },
+      "processes": {
+        "name": "Prozesse"
+      },
+      "emails_in_queue": {
+        "name": "E-Mails in Warteschlange"
+      },
+      "disk_used": {
+        "name": "Belegter Speicher"
+      },
+      "disk_free": {
+        "name": "Freier Speicher"
+      },
+      "disk_used_percent": {
+        "name": "Speicherauslastung"
+      },
+      "inodes_used_percent": {
+        "name": "Inode-Auslastung"
+      },
+      "memory_used": {
+        "name": "Belegter Arbeitsspeicher"
+      },
+      "memory_used_percent": {
+        "name": "Arbeitsspeicherauslastung"
+      },
+      "swap_used_percent": {
+        "name": "Swap-Auslastung"
+      },
+      "admins": {
+        "name": "Administratorkonten"
+      },
+      "clients": {
+        "name": "Kundenkonten"
+      },
+      "domains": {
+        "name": "Domains"
+      },
+      "subdomains": {
+        "name": "Subdomains"
+      },
+      "email_accounts": {
+        "name": "E-Mail-Konten"
+      },
+      "email_addresses": {
+        "name": "E-Mail-Adressen"
+      },
+      "email_forwardings": {
+        "name": "E-Mail-Weiterleitungen"
+      },
+      "databases": {
+        "name": "Datenbanken"
+      },
+      "ftp_users": {
+        "name": "FTP-Benutzer"
+      },
+      "scheduled_tasks": {
+        "name": "Cronjobs"
+      },
+      "consumed_disk_space": {
+        "name": "Belegter Speicher der Kunden"
+      },
+      "monthly_traffic": {
+        "name": "Traffic diesen Monat"
+      },
+      "updates_available": {
+        "name": "Verfügbare Updates"
+      },
+      "security_updates": {
+        "name": "Sicherheitsupdates"
+      },
+      "panel_version": {
+        "name": "KeyHelp-Version"
+      },
+      "php_version": {
+        "name": "PHP-Version"
+      },
+      "database_version": {
+        "name": "Datenbank-Version"
+      },
+      "kernel_version": {
+        "name": "Kernel-Version"
+      },
+      "banned_ips": {
+        "name": "Gesperrte IP-Adressen"
+      },
+      "last_backup_state": {
+        "name": "Status der letzten Sicherung"
+      },
+      "last_backup_progress": {
+        "name": "Fortschritt der letzten Sicherung"
+      },
+      "last_backup_ended_at": {
+        "name": "Ende der letzten Sicherung"
+      },
+      "failed_backups": {
+        "name": "Fehlgeschlagene Sicherungen (24 h)"
+      },
+      "status": {
+        "name": "Status",
+        "state": {
+          "okay": "In Ordnung",
+          "error": "Fehler",
+          "config_new": "Konfiguration neu",
+          "config_update": "Konfiguration geändert"
+        }
+      },
+      "disk_space_usage": {
+        "name": "Speicherplatznutzung"
+      },
+      "files_usage": {
+        "name": "Dateien"
+      },
+      "traffic_usage": {
+        "name": "Traffic"
+      },
+      "domains_usage": {
+        "name": "Domains"
+      },
+      "subdomains_usage": {
+        "name": "Subdomains"
+      },
+      "email_accounts_usage": {
+        "name": "E-Mail-Konten"
+      },
+      "email_addresses_usage": {
+        "name": "E-Mail-Adressen"
+      },
+      "email_forwardings_usage": {
+        "name": "E-Mail-Weiterleitungen"
+      },
+      "databases_usage": {
+        "name": "Datenbanken"
+      },
+      "ftp_users_usage": {
+        "name": "FTP-Benutzer"
+      },
+      "scheduled_tasks_usage": {
+        "name": "Cronjobs"
+      }
+    },
+    "binary_sensor": {
+      "reboot_required": {
+        "name": "Neustart erforderlich"
+      },
+      "os_end_of_life": {
+        "name": "Betriebssystem veraltet"
+      },
+      "keyhelp_pro": {
+        "name": "KeyHelp-Pro-Lizenz"
+      },
+      "api_reachable": {
+        "name": "API erreichbar"
+      },
+      "suspended": {
+        "name": "Gesperrt"
+      }
+    }
+  },
+  "services": {
+    "reboot_server": {
+      "name": "Server neu starten",
+      "description": "Startet den KeyHelp-Server nach vier Sekunden neu.",
+      "fields": {
+        "config_entry": {
+          "name": "Konfigurationseintrag",
+          "description": "Wird verwendet, wenn mehrere KeyHelp-Server eingerichtet sind."
+        }
+      }
+    },
+    "unban_ip": {
+      "name": "IP-Adresse entsperren",
+      "description": "Entfernt eine IP-Adresse aus allen Fail2Ban-Jails.",
+      "fields": {
+        "config_entry": {
+          "name": "Konfigurationseintrag",
+          "description": "Wird verwendet, wenn mehrere KeyHelp-Server eingerichtet sind."
+        },
+        "ip": {
+          "name": "IP-Adresse",
+          "description": "IP-Adresse, die aus allen Fail2Ban-Jails entfernt wird."
+        }
+      }
+    },
+    "create_login_url": {
+      "name": "Login-URL erzeugen",
+      "description": "Erzeugt eine Einmal-Anmelde-URL, die 60 Minuten gültig ist.",
+      "fields": {
+        "config_entry": {
+          "name": "Konfigurationseintrag",
+          "description": "Wird verwendet, wenn mehrere KeyHelp-Server eingerichtet sind."
+        },
+        "client": {
+          "name": "Kunde (ID oder Benutzername)",
+          "description": "ID oder Benutzername des Kundenkontos."
+        }
+      }
+    },
+    "set_client_suspended": {
+      "name": "Kunden sperren",
+      "description": "Sperrt ein Kundenkonto oder hebt die Sperre auf.",
+      "fields": {
+        "config_entry": {
+          "name": "Konfigurationseintrag",
+          "description": "Wird verwendet, wenn mehrere KeyHelp-Server eingerichtet sind."
+        },
+        "client": {
+          "name": "Kunde (ID oder Benutzername)",
+          "description": "ID oder Benutzername des Kundenkontos."
+        },
+        "suspended": {
+          "name": "Gesperrt",
+          "description": "true sperrt das Konto, false hebt die Sperre auf."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,314 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to KeyHelp",
+        "description": "Enable the API in the KeyHelp panel (Admin area, Configuration, API), create an API key and make sure the IP address of Home Assistant is allowed for that key.",
+        "data": {
+          "host": "Host (hostname or IP address)",
+          "api_key": "API key",
+          "verify_ssl": "Verify SSL certificate"
+        },
+        "data_description": {
+          "verify_ssl": "Only disable this for a known self-signed certificate. HTTP sends the API key in clear text."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reauthenticate with KeyHelp",
+        "description": "The API key is no longer accepted. Enter a valid API key.",
+        "data": {
+          "api_key": "API key"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure KeyHelp",
+        "description": "Update the connection settings of this KeyHelp server.",
+        "data": {
+          "host": "Host (hostname or IP address)",
+          "api_key": "API key",
+          "verify_ssl": "Verify SSL certificate"
+        },
+        "data_description": {
+          "api_key": "Leave empty to keep the current API key.",
+          "verify_ssl": "Only disable this for a known self-signed certificate. HTTP sends the API key in clear text."
+        }
+      }
+    },
+    "error": {
+      "invalid_host": "The host name is invalid.",
+      "invalid_api_key": "The API key contains invalid control characters.",
+      "invalid_auth": "The API key is invalid.",
+      "ip_not_allowed": "The API key is not allowed for this IP address. Check the IP restriction of the key.",
+      "cannot_connect": "Cannot connect to the KeyHelp server.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This server is already configured.",
+      "reauth_successful": "Reauthentication was successful.",
+      "reconfigure_successful": "Reconfiguration was successful.",
+      "unknown": "Unexpected error."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "KeyHelp options",
+        "description": "Configure the polling intervals and the monitored sections.",
+        "data": {
+          "scan_interval": "Server polling interval (seconds)",
+          "enable_clients": "Monitor client accounts",
+          "clients_interval": "Client polling interval (seconds)",
+          "traffic_interval": "Traffic polling interval (seconds)",
+          "enable_backups": "Monitor backup operations",
+          "enable_fail2ban": "Monitor banned IP addresses"
+        }
+      },
+      "delete_history": {
+        "title": "Delete the state history?",
+        "description": "The client devices are removed when client monitoring is disabled. Should the recorded state history and statistics of the client entities be deleted as well?",
+        "data": {
+          "delete_history": "Delete the state history"
+        }
+      },
+      "continue_history": {
+        "title": "Continue the state history?",
+        "description": "The client entities still have a recorded state history. Should it be continued? Choose no to create new entity IDs and start a fresh history.",
+        "data": {
+          "continue_history": "Continue the history"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "uptime": {
+        "name": "Uptime"
+      },
+      "load_1m": {
+        "name": "Load (1 minute)"
+      },
+      "load_5m": {
+        "name": "Load (5 minutes)"
+      },
+      "load_15m": {
+        "name": "Load (15 minutes)"
+      },
+      "load_percent": {
+        "name": "Load percentage"
+      },
+      "processes": {
+        "name": "Processes"
+      },
+      "emails_in_queue": {
+        "name": "Emails in queue"
+      },
+      "disk_used": {
+        "name": "Disk used"
+      },
+      "disk_free": {
+        "name": "Disk free"
+      },
+      "disk_used_percent": {
+        "name": "Disk usage"
+      },
+      "inodes_used_percent": {
+        "name": "Inode usage"
+      },
+      "memory_used": {
+        "name": "Memory used"
+      },
+      "memory_used_percent": {
+        "name": "Memory usage"
+      },
+      "swap_used_percent": {
+        "name": "Swap usage"
+      },
+      "admins": {
+        "name": "Admin accounts"
+      },
+      "clients": {
+        "name": "Client accounts"
+      },
+      "domains": {
+        "name": "Domains"
+      },
+      "subdomains": {
+        "name": "Subdomains"
+      },
+      "email_accounts": {
+        "name": "Email accounts"
+      },
+      "email_addresses": {
+        "name": "Email addresses"
+      },
+      "email_forwardings": {
+        "name": "Email forwardings"
+      },
+      "databases": {
+        "name": "Databases"
+      },
+      "ftp_users": {
+        "name": "FTP users"
+      },
+      "scheduled_tasks": {
+        "name": "Scheduled tasks"
+      },
+      "consumed_disk_space": {
+        "name": "Consumed disk space"
+      },
+      "monthly_traffic": {
+        "name": "Traffic this month"
+      },
+      "updates_available": {
+        "name": "Available updates"
+      },
+      "security_updates": {
+        "name": "Security updates"
+      },
+      "panel_version": {
+        "name": "KeyHelp version"
+      },
+      "php_version": {
+        "name": "PHP version"
+      },
+      "database_version": {
+        "name": "Database version"
+      },
+      "kernel_version": {
+        "name": "Kernel version"
+      },
+      "banned_ips": {
+        "name": "Banned IP addresses"
+      },
+      "last_backup_state": {
+        "name": "Last backup state"
+      },
+      "last_backup_progress": {
+        "name": "Last backup progress"
+      },
+      "last_backup_ended_at": {
+        "name": "Last backup finished"
+      },
+      "failed_backups": {
+        "name": "Failed backups (24 h)"
+      },
+      "status": {
+        "name": "Status",
+        "state": {
+          "okay": "Okay",
+          "error": "Error",
+          "config_new": "Configuration new",
+          "config_update": "Configuration changed"
+        }
+      },
+      "disk_space_usage": {
+        "name": "Disk space usage"
+      },
+      "files_usage": {
+        "name": "Files"
+      },
+      "traffic_usage": {
+        "name": "Traffic"
+      },
+      "domains_usage": {
+        "name": "Domains"
+      },
+      "subdomains_usage": {
+        "name": "Subdomains"
+      },
+      "email_accounts_usage": {
+        "name": "Email accounts"
+      },
+      "email_addresses_usage": {
+        "name": "Email addresses"
+      },
+      "email_forwardings_usage": {
+        "name": "Email forwardings"
+      },
+      "databases_usage": {
+        "name": "Databases"
+      },
+      "ftp_users_usage": {
+        "name": "FTP users"
+      },
+      "scheduled_tasks_usage": {
+        "name": "Scheduled tasks"
+      }
+    },
+    "binary_sensor": {
+      "reboot_required": {
+        "name": "Reboot required"
+      },
+      "os_end_of_life": {
+        "name": "Operating system end of life"
+      },
+      "keyhelp_pro": {
+        "name": "KeyHelp Pro license"
+      },
+      "api_reachable": {
+        "name": "API reachable"
+      },
+      "suspended": {
+        "name": "Suspended"
+      }
+    }
+  },
+  "services": {
+    "reboot_server": {
+      "name": "Reboot server",
+      "description": "Reboots the KeyHelp server after four seconds.",
+      "fields": {
+        "config_entry": {
+          "name": "Config entry",
+          "description": "Used when more than one KeyHelp server is configured."
+        }
+      }
+    },
+    "unban_ip": {
+      "name": "Unban IP address",
+      "description": "Removes an IP address from all Fail2Ban jails.",
+      "fields": {
+        "config_entry": {
+          "name": "Config entry",
+          "description": "Used when more than one KeyHelp server is configured."
+        },
+        "ip": {
+          "name": "IP address",
+          "description": "IP address to remove from all Fail2Ban jails."
+        }
+      }
+    },
+    "create_login_url": {
+      "name": "Create login URL",
+      "description": "Creates a single sign-on URL that is valid for 60 minutes.",
+      "fields": {
+        "config_entry": {
+          "name": "Config entry",
+          "description": "Used when more than one KeyHelp server is configured."
+        },
+        "client": {
+          "name": "Client (ID or username)",
+          "description": "ID or user name of the client account."
+        }
+      }
+    },
+    "set_client_suspended": {
+      "name": "Suspend client",
+      "description": "Suspends or unsuspends a client account.",
+      "fields": {
+        "config_entry": {
+          "name": "Config entry",
+          "description": "Used when more than one KeyHelp server is configured."
+        },
+        "client": {
+          "name": "Client (ID or username)",
+          "description": "ID or user name of the client account."
+        },
+        "suspended": {
+          "name": "Suspended",
+          "description": "true suspends the account, false lifts the suspension."
+        }
+      }
+    }
+  }
+}
