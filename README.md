@@ -511,3 +511,11 @@ The full analysis, fixed findings and remaining risks are documented in the [sec
 **Copyright 2026 - OlliTheDarkness2020**
 
 Veröffentlicht durch SkriptFactory
+
+---
+
+**Haftungsausschluss / Disclaimer**
+
+Trotz gewissenhafter Programmierung und sorgfältiger Prüfung wird bei Problemen, Datenverlust, etc. keinerlei Haftung übernommen !
+
+Despite careful programming and thorough testing, no liability is accepted for problems, data loss, etc.
