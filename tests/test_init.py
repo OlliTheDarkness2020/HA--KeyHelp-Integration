@@ -22,6 +22,7 @@ from custom_components.keyhelp.const import (
     CONF_ENABLE_FAIL2BAN,
     CONF_HOST,
     CONF_VERIFY_SSL,
+    CONFIG_ENTRY_VERSION,
     DOMAIN,
 )
 
@@ -55,13 +56,16 @@ def _mock_api(mock: aioresponses) -> None:
     mock.get(f"{BASE}/clients/1/traffic", payload=TRAFFIC, repeat=True)
 
 
-async def _async_setup(hass, options: dict | None = None) -> MockConfigEntry:
+async def _async_setup(
+    hass, options: dict | None = None, version: int = CONFIG_ENTRY_VERSION
+) -> MockConfigEntry:
     """Set up an entry with mocked requests."""
     entry = MockConfigEntry(
         domain=DOMAIN,
         data=ENTRY_DATA,
         options=options or dict(OPTIONS),
         entry_id="test",
+        version=version,
     )
     entry.add_to_hass(hass)
     with aioresponses() as mock:
@@ -159,6 +163,65 @@ async def test_setup_without_clients_creates_no_client_devices(hass) -> None:
     assert _client_devices(hass, entry) == []
     assert _client_entities(hass, entry) == []
     assert _server_device(hass, entry) is not None
+
+
+async def test_setup_defaults_to_clients_disabled(hass) -> None:
+    """Test that new entries do not monitor clients unless opted in."""
+    entry = await _async_setup(
+        hass, {CONF_ENABLE_BACKUPS: False, CONF_ENABLE_FAIL2BAN: False}
+    )
+
+    assert CONF_ENABLE_CLIENTS not in entry.options
+    assert _client_devices(hass, entry) == []
+    assert _client_entities(hass, entry) == []
+    assert _server_device(hass, entry) is not None
+
+
+async def test_options_flow_keeps_clients_disabled_by_default(hass) -> None:
+    """Test that saving options without changes does not enable clients."""
+    entry = await _async_setup(
+        hass, {CONF_ENABLE_BACKUPS: False, CONF_ENABLE_FAIL2BAN: False}
+    )
+    result = await _async_start_options(hass, entry)
+    with aioresponses() as mock:
+        _mock_api(mock)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {}
+        )
+        await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_ENABLE_CLIENTS] is False
+    assert _client_devices(hass, entry) == []
+    assert _client_entities(hass, entry) == []
+
+
+async def test_migration_keeps_old_client_default(hass) -> None:
+    """Test that existing entries keep their previously active monitoring."""
+    entry = await _async_setup(
+        hass,
+        {CONF_ENABLE_BACKUPS: False, CONF_ENABLE_FAIL2BAN: False},
+        version=1,
+    )
+
+    assert entry.version == CONFIG_ENTRY_VERSION
+    assert entry.options[CONF_ENABLE_CLIENTS] is True
+    assert len(_client_devices(hass, entry)) == 1
+    assert len(_client_entities(hass, entry)) == 13
+
+
+async def test_migration_respects_explicit_disabled_clients(hass) -> None:
+    """Test that migration does not re-enable an explicitly disabled option."""
+    entry = await _async_setup(
+        hass,
+        {**OPTIONS, CONF_ENABLE_CLIENTS: False},
+        version=1,
+    )
+
+    assert entry.version == CONFIG_ENTRY_VERSION
+    assert entry.options[CONF_ENABLE_CLIENTS] is False
+    assert _client_devices(hass, entry) == []
+    assert _client_entities(hass, entry) == []
 
 
 async def test_disabling_clients_removes_device_and_entities(hass) -> None:

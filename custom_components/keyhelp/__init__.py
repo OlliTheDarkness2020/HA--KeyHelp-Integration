@@ -26,6 +26,7 @@ from .const import (
     CONF_SCAN_INTERVAL,
     CONF_TRAFFIC_INTERVAL,
     CONF_VERIFY_SSL,
+    CONFIG_ENTRY_VERSION,
     DEFAULT_CLIENTS_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_TRAFFIC_INTERVAL,
@@ -78,6 +79,26 @@ def _bool_option(entry: ConfigEntry, key: str, default: bool) -> bool:
     return value if isinstance(value, bool) else default
 
 
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Migrate entries created before client monitoring became opt-in.
+
+    Older entries without an explicit client option were set up with client
+    monitoring enabled. Preserve that behaviour once instead of silently
+    removing their entities; new entries start with the option disabled.
+    """
+    if entry.version > CONFIG_ENTRY_VERSION:
+        return False
+    if entry.version == 1:
+        options = dict(entry.options)
+        options.setdefault(CONF_ENABLE_CLIENTS, True)
+        hass.config_entries.async_update_entry(
+            entry,
+            options=options,
+            version=CONFIG_ENTRY_VERSION,
+        )
+    return True
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the services independently of a successful entry setup."""
     await async_setup_services(hass)
@@ -115,7 +136,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: KeyHelpConfigEntry) -> b
     await server.async_config_entry_first_refresh()
 
     clients: KeyHelpClientsCoordinator | None = None
-    if _bool_option(entry, CONF_ENABLE_CLIENTS, True):
+    if _bool_option(entry, CONF_ENABLE_CLIENTS, False):
         clients = KeyHelpClientsCoordinator(
             hass,
             entry,

@@ -54,7 +54,7 @@ Die Integration legt ein Gerät für den Server an. Optional wird für jedes Kun
 
 ### Kundenkonten
 
-Die Kundenüberwachung ist optional und standardmäßig aktiviert.
+Die Kundenüberwachung ist optional und standardmäßig deaktiviert.
 
 - Status (`okay`, `error`, `config_new`, `config_update`) und Sperrstatus
 - Auslastung von Speicherplatz, Dateien, Traffic, Domains, Subdomains, E-Mail-Konten, E-Mail-Adressen, E-Mail-Weiterleitungen, Datenbanken, FTP-Benutzern und Cronjobs
@@ -149,7 +149,7 @@ Die Optionen lassen sich über **Einstellungen → Geräte & Dienste → KeyHelp
 | Option | Standard | Bereich | Beschreibung |
 | --- | ---: | ---: | --- |
 | Server-Intervall | 60 s | 30–600 s | Aktualisierung der Serverdaten |
-| Kundenüberwachung | an | – | Kundenkonten und deren Auslastung erfassen |
+| Kundenüberwachung | aus | – | Kundenkonten und deren Auslastung erfassen |
 | Kunden-Intervall | 300 s | 60–3600 s | Aktualisierung der Kundendaten |
 | Traffic-Intervall | 900 s | 60–86400 s | Aktualisierung der Traffic-Aufteilung pro Kunde |
 | Sicherungen | an | – | Status und Fehler der letzten Sicherungen erfassen |
@@ -307,7 +307,7 @@ The integration creates one device for the server. If client monitoring is enabl
 
 ### Client accounts
 
-Client monitoring is optional and enabled by default.
+Client monitoring is optional and disabled by default.
 
 - Status (`okay`, `error`, `config_new`, `config_update`) and suspension state
 - Utilisation of disk space, files, traffic, domains, subdomains, email accounts, email addresses, email forwardings, databases, FTP users and cron jobs
@@ -402,7 +402,7 @@ Options are available under **Settings → Devices & services → KeyHelp → Co
 | Option | Default | Range | Description |
 | --- | ---: | ---: | --- |
 | Server interval | 60 s | 30–600 s | Refresh interval for server data |
-| Client monitoring | on | – | Collect client accounts and their utilisation |
+| Client monitoring | off | – | Collect client accounts and their utilisation |
 | Client interval | 300 s | 60–3600 s | Refresh interval for client data |
 | Traffic interval | 900 s | 60–86400 s | Refresh interval for per-client traffic breakdown |
 | Backups | on | – | Collect status and failures of recent backups |

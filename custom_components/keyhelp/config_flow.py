@@ -42,6 +42,7 @@ from .const import (
     CONF_SCAN_INTERVAL,
     CONF_TRAFFIC_INTERVAL,
     CONF_VERIFY_SSL,
+    CONFIG_ENTRY_VERSION,
     DEFAULT_CLIENTS_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_TRAFFIC_INTERVAL,
@@ -133,7 +134,7 @@ def _options_schema(options: Mapping[str, Any]) -> vol.Schema:
             ): vol.All(vol.Coerce(int), vol.Range(min=MIN_SCAN_INTERVAL, max=MAX_SCAN_INTERVAL)),
             vol.Optional(
                 CONF_ENABLE_CLIENTS,
-                default=options.get(CONF_ENABLE_CLIENTS, True),
+                default=options.get(CONF_ENABLE_CLIENTS, False),
             ): bool,
             vol.Optional(
                 CONF_CLIENTS_INTERVAL,
@@ -193,7 +194,7 @@ async def _async_validate(
 class KeyHelpConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle the config flow of the KeyHelp integration."""
 
-    VERSION = 1
+    VERSION = CONFIG_ENTRY_VERSION
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Handle the initial step."""
@@ -335,8 +336,8 @@ class KeyHelpOptionsFlow(OptionsFlow):
         self._generation = generation if isinstance(generation, int) else 0
         if user_input is not None:
             self._pending = dict(user_input)
-            was_enabled = bool(options.get(CONF_ENABLE_CLIENTS, True))
-            now_enabled = bool(user_input.get(CONF_ENABLE_CLIENTS, True))
+            was_enabled = bool(options.get(CONF_ENABLE_CLIENTS, False))
+            now_enabled = bool(user_input.get(CONF_ENABLE_CLIENTS, False))
             if was_enabled and not now_enabled and entry is not None:
                 self._client_entity_ids = async_client_entity_ids(self.hass, entry)
                 if self._client_entity_ids:

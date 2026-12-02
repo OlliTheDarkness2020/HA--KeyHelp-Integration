@@ -1,2 +1,5 @@
 # Normalize line endings: LF in the repository and in every checkout.
 * text=auto eol=lf
+
+# PDFs are binary artifacts and must not be diffed as text.
+*.pdf binary

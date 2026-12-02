@@ -5,6 +5,7 @@ from __future__ import annotations
 DOMAIN = "keyhelp"
 MANUFACTURER = "KeyHelp"
 API_PATH = "/api/v2"
+CONFIG_ENTRY_VERSION = 2
 
 CONF_HOST = "host"
 CONF_API_KEY = "api_key"
