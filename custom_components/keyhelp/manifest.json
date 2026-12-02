@@ -2,6 +2,7 @@
   "domain": "keyhelp",
   "name": "KeyHelp",
   "after_dependencies": ["recorder"],
+  "categories": ["computers_network"],
   "codeowners": ["@OlliTheDarkness2020"],
   "config_flow": true,
   "documentation": "https://github.com/OlliTheDarkness2020/HA--KeyHelp-Integration#readme",
