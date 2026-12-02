@@ -8,6 +8,15 @@ Die Integration verbindet Home Assistant mit einem [KeyHelp](https://www.keyhelp
 > [!NOTE]
 > Dies ist ein Community-Projekt und kein offizieller Bestandteil von KeyHelp oder Home Assistant.
 
+> [!WARNING]
+> **Wichtiger Haftungsausschluss / Important disclaimer**
+>
+> Trotz gewissenhafter Programmierung und sorgfältiger Prüfung wird bei Problemen, Datenverlust, etc. keinerlei Haftung übernommen !<br>
+> Die Nutzung erfolgt auf eigene Gefahr
+>
+> Despite careful programming and thorough testing, no liability is accepted for problems, data loss, etc.<br>
+> Use at your own risk.
+
 | Eigenschaft | Wert |
 | --- | --- |
 | Integrationstyp | Hub |
@@ -514,8 +523,11 @@ Veröffentlicht durch SkriptFactory
 
 ---
 
-**Haftungsausschluss / Disclaimer**
-
-Trotz gewissenhafter Programmierung und sorgfältiger Prüfung wird bei Problemen, Datenverlust, etc. keinerlei Haftung übernommen !
-
-Despite careful programming and thorough testing, no liability is accepted for problems, data loss, etc.
+> [!WARNING]
+> **Wichtiger Haftungsausschluss / Important disclaimer**
+>
+> Trotz gewissenhafter Programmierung und sorgfältiger Prüfung wird bei Problemen, Datenverlust, etc. keinerlei Haftung übernommen !<br>
+> Die Nutzung erfolgt auf eigene Gefahr
+>
+> Despite careful programming and thorough testing, no liability is accepted for problems, data loss, etc.<br>
+> Use at your own risk.
