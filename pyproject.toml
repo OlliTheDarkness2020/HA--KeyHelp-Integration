@@ -6,8 +6,19 @@ build-backend = "setuptools.build_meta"
 name = "keyhelp-home-assistant"
 version = "0.1.0"
 description = "Home Assistant integration for the KeyHelp server control panel"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "OlliTheDarkness2020 / SkriptFactory" }]
 requires-python = ">=3.12"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+exclude = [".venv", ".venv313", ".uvpython", ".testshims", ".tmp"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
