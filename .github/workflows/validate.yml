@@ -29,6 +29,9 @@ jobs:
 
   hacs:
     name: HACS
+    # HACS only accepts public repositories. This check activates automatically
+    # once the repository is public; private repositories keep the job skipped.
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
