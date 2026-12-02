@@ -3,19 +3,15 @@
 
 **Deutsch** | [English](#en)
 
-Die Integration verbindet Home Assistant mit einem [KeyHelp](https://www.keyhelp.de)-Server und stellt Server-, Kunden- und Betriebsdaten als Entitäten bereit. Die Kommunikation erfolgt ausschließlich lokal über die KeyHelp REST-API v2.15 – ohne Cloud und ohne zusätzliche Python-Abhängigkeiten.
+Die Integration verbindet Home Assistant mit einem [KeyHelp](https://www.keyhelp.de)-Server und stellt Server-, Kunden- und Betriebsdaten als Entitäten bereit. Die Kommunikation erfolgt lokal über die KeyHelp REST-API v2.15 – ohne Cloud und ohne zusätzliche Python-Abhängigkeiten.
 
-> [!NOTE]
-> Dies ist ein Community-Projekt und kein offizieller Bestandteil von KeyHelp oder Home Assistant.
-
-> [!WARNING]
-> **Wichtiger Haftungsausschluss / Important disclaimer**
+> **Wichtiger Haftungsausschluss**
 >
 > Trotz gewissenhafter Programmierung und sorgfältiger Prüfung wird bei Problemen, Datenverlust, etc. keinerlei Haftung übernommen !<br>
 > Die Nutzung erfolgt auf eigene Gefahr
->
-> Despite careful programming and thorough testing, no liability is accepted for problems, data loss, etc.<br>
-> Use at your own risk.
+
+> [!NOTE]
+> Dies ist ein Community-Projekt und kein offizieller Bestandteil von KeyHelp oder Home Assistant.
 
 | Eigenschaft | Wert |
 | --- | --- |
@@ -23,6 +19,7 @@ Die Integration verbindet Home Assistant mit einem [KeyHelp](https://www.keyhelp
 | Datenabruf | lokal (Local Polling) |
 | API | KeyHelp REST API v2.15 |
 | Mindestversion | Home Assistant 2024.11 |
+| Geprüft mit | Home Assistant 2026.11.3 |
 | Mehrere Server | ja, ein Konfigurationseintrag pro Server |
 
 <a id="de-inhalt"></a>
@@ -37,17 +34,18 @@ Die Integration verbindet Home Assistant mit einem [KeyHelp](https://www.keyhelp
    - [Manuell](#de-manuell)
 5. [Einrichtung](#de-einrichtung)
 6. [Optionen](#de-optionen)
-7. [Entitäten](#de-entitaeten)
-8. [Dienste](#de-dienste)
-9. [Fehlerbehebung](#de-fehlerbehebung)
-10. [Sicherheit](#de-sicherheit)
+7. [Kundenüberwachung](#de-kunden)
+8. [Entitäten](#de-entitaeten)
+9. [Dienste](#de-dienste)
+10. [Fehlerbehebung](#de-fehlerbehebung)
+11. [Sicherheit](#de-sicherheit)
 
 <a id="de-ueberblick"></a>
 ## Überblick
 
-KeyHelp verwaltet Hosting-Server, Kundenkonten, Domains, E-Mail, Datenbanken und weitere Ressourcen. Diese Integration liest die wichtigsten Kennzahlen über die API und aktualisiert sie in festen Intervallen. Schreibende Aktionen sind auf wenige, explizit aufgerufene Dienste beschränkt.
+KeyHelp verwaltet Hosting-Server, Kundenkonten, Domains, E-Mail, Datenbanken und weitere Ressourcen. Diese Integration liest die wichtigsten Kennzahlen über die API und aktualisiert sie in festen Intervallen. Schreibende Aktionen sind auf wenige, ausdrücklich aufgerufene Dienste beschränkt.
 
-Die Integration legt ein Gerät für den Server an. Optional wird für jedes Kundenkonto ein eigenes Untergerät mit den jeweiligen Auslastungswerten erzeugt.
+Die Integration legt ein Gerät für den Server an. Die Kundenüberwachung ist optional: Erst nach dem ausdrücklichen Aktivieren entsteht für jedes Kundenkonto ein eigenes Untergerät mit den jeweiligen Auslastungswerten.
 
 <a id="de-funktionen"></a>
 ## Funktionen
@@ -63,7 +61,7 @@ Die Integration legt ein Gerät für den Server an. Optional wird für jedes Kun
 
 ### Kundenkonten
 
-Die Kundenüberwachung ist optional und standardmäßig deaktiviert.
+**Die Kundenüberwachung ist optional und standardmäßig deaktiviert.**
 
 - Status (`okay`, `error`, `config_new`, `config_update`) und Sperrstatus
 - Auslastung von Speicherplatz, Dateien, Traffic, Domains, Subdomains, E-Mail-Konten, E-Mail-Adressen, E-Mail-Weiterleitungen, Datenbanken, FTP-Benutzern und Cronjobs
@@ -87,7 +85,7 @@ Die Kundenüberwachung ist optional und standardmäßig deaktiviert.
 
 | Voraussetzung | Details |
 | --- | --- |
-| Home Assistant | 2024.11 oder neuer; getestet mit 2024.11.3, 2026.2.3 und 2026.11.3 |
+| Home Assistant | 2024.11 oder neuer; geprüft mit 2026.11.3 |
 | KeyHelp | API v2 aktiviert und ein gültiger API-Schlüssel |
 | Netzwerk | Home Assistant erreicht den KeyHelp-Server; HTTPS wird empfohlen |
 | Berechtigungen | Der Schlüssel darf die benötigten Lese- und Dienst-Endpunkte verwenden |
@@ -108,7 +106,7 @@ Ab Home Assistant 2026.11 löst der **Marketplace** HACS als zentrale Installati
 
 1. **Einstellungen → Marketplace** öffnen.
 2. Oben rechts **Add from link** wählen.
-3. Die GitHub-URL des Repositories als vollständige URL oder als `owner/repository` eintragen; bei Bedarf GitHub verbinden und als Typ **Integration** wählen.
+3. Die Repository-URL `https://github.com/OlliTheDarkness2020/HA--KeyHelp-Integration` eintragen; bei Bedarf GitHub verbinden und als Typ **Integration** wählen.
 4. Das Repository öffnen, **KeyHelp** installieren und Home Assistant neu starten.
 
 <a id="de-hacs"></a>
@@ -143,7 +141,7 @@ Für Home Assistant bis 2026.10:
 | API-Schlüssel | Der in KeyHelp erzeugte Schlüssel; das Feld ist maskiert |
 | SSL-Zertifikat prüfen | Standardmäßig aktiv; nur bei einem vertrauenswürdigen, selbstsignierten Zertifikat deaktivieren |
 
-Der Host darf ohne Schema eingegeben werden. `https://` und der API-Pfad `/api/v2` werden automatisch ergänzt. Zugangsdaten in der Host-URL werden abgelehnt.
+Der Host darf ohne Schema eingegeben werden. `https://` und der API-Pfad `/api/v2` werden automatisch ergänzt. Zugangsdaten in der Host-URL werden abgelehnt. Ein abweichender Port wird im Host angegeben.
 
 > [!WARNING]
 > HTTP überträgt den API-Schlüssel unverschlüsselt. Verwende HTTP nur in einem vertrauenswürdigen, isolierten Netz.
@@ -158,19 +156,30 @@ Die Optionen lassen sich über **Einstellungen → Geräte & Dienste → KeyHelp
 | Option | Standard | Bereich | Beschreibung |
 | --- | ---: | ---: | --- |
 | Server-Intervall | 60 s | 30–600 s | Aktualisierung der Serverdaten |
-| Kundenüberwachung | aus | – | Kundenkonten und deren Auslastung erfassen |
+| Kundenüberwachung | **aus** | – | Kundenkonten und deren Auslastung erfassen |
 | Kunden-Intervall | 300 s | 60–3600 s | Aktualisierung der Kundendaten |
 | Traffic-Intervall | 900 s | 60–86400 s | Aktualisierung der Traffic-Aufteilung pro Kunde |
 | Sicherungen | an | – | Status und Fehler der letzten Sicherungen erfassen |
 | Fail2Ban | an | – | Gesperrte IP-Adressen erfassen |
 
-### Verlauf beim Deaktivieren der Kundenüberwachung
+Die Kundenüberwachung ist die einzige Option, die standardmäßig deaktiviert ist. Server-, Sicherungs- und Fail2Ban-Entitäten werden unabhängig davon bereitgestellt.
+
+<a id="de-kunden"></a>
+## Kundenüberwachung
+
+**Die Kundenüberwachung ist optional und standardmäßig deaktiviert.**
+
+- Ohne Aktivierung werden keine Kundenkonten abgerufen und keine Kundenentitäten angelegt.
+- Nach dem Aktivieren ruft die Integration die Kundenkonten beim nächsten Aktualisierungszyklus ab. Pro Konto entsteht ein Untergerät mit Status, Sperrstatus und Auslastung.
+- Die Option kann jederzeit wieder deaktiviert werden.
+
+### Verlauf beim Deaktivieren
 
 Beim Deaktivieren fragt Home Assistant, ob der Verlauf der Kundenentitäten gelöscht werden soll.
 
 - **Verlauf löschen:** Die alten Messwerte werden entfernt. Das kann nicht rückgängig gemacht werden.
 - **Verlauf behalten:** Die Entitäten werden entfernt, die Historie bleibt zunächst erhalten.
-- Beim späteren Reaktivieren kann die bisherige Historie fortgesetzt werden. Wird sie nicht fortgesetzt, vergibt die Integration neue Entity-IDs, damit alte und neue Messwerte nicht vermischt werden.
+- Beim späteren Reaktivieren kann die vorhandene Historie fortgesetzt werden. Wird sie nicht fortgesetzt, vergibt die Integration neue Entity-IDs, damit alte und neue Messwerte nicht vermischt werden.
 
 <a id="de-entitaeten"></a>
 ## Entitäten
@@ -179,10 +188,10 @@ Beim Deaktivieren fragt Home Assistant, ob der Verlauf der Kundenentitäten gel�
 | --- | --- | --- |
 | Server | Laufzeit, Last, Prozesse, Warteschlange, Speicher, Inodes, Swap, Ressourcenzähler, Traffic, Updates, Versionen | Werte teilweise nur verfügbar, wenn die API sie liefert |
 | Binärsensoren | Neustart erforderlich, Betriebssystem veraltet, KeyHelp Pro, API erreichbar | Statuswerte werden direkt aus der API abgeleitet |
-| Kunden | Status, Sperre und Auslastung pro Ressource | Ein Untergerät pro Kundenkonto; Attribute enthalten Limit und Prozentwert |
+| Kunden | Status, Sperre und Auslastung pro Ressource | Nur bei aktivierter Kundenüberwachung; ein Untergerät pro Konto; Attribute enthalten Limit und Prozentwert |
 | Betrieb | Letzte Sicherung, fehlgeschlagene Sicherungen, gesperrte IPs | Liste der gesperrten IPs als Attribut |
 
-Die genaue Anzahl der Entitäten hängt von den gelieferten API-Daten und den aktivierten Optionen ab. Client-Entitäten erscheinen erst, nachdem die Kundenüberwachung aktiviert und der erste Abruf abgeschlossen ist.
+Die genaue Anzahl der Entitäten hängt von den gelieferten API-Daten und den aktivierten Optionen ab. Kundenentitäten erscheinen erst, nachdem die Kundenüberwachung aktiviert und der erste Abruf abgeschlossen ist.
 
 <a id="de-dienste"></a>
 ## Dienste
@@ -256,7 +265,7 @@ Weitere Details stehen in den Home-Assistant-Protokollen unter **Einstellungen �
 - Anmelde-URLs sind zeitlich begrenzte Trägertokens: nicht persistieren und nicht breit verteilen.
 - Der Neustart-Dienst ist destruktiv und sollte nicht ungeprüft automatisiert werden.
 
-Die vollständige Analyse, behobene Befunde und verbleibende Risiken stehen im [Sicherheitsaudit](SECURITY_AUDIT.md).
+Die vollständige Analyse und die verbleibenden Risiken stehen im [Sicherheitsaudit](SECURITY_AUDIT.md).
 
 ---
 
@@ -265,7 +274,12 @@ Die vollständige Analyse, behobene Befunde und verbleibende Risiken stehen im [
 
 [Deutsch](#de) | **English**
 
-This integration connects Home Assistant to a [KeyHelp](https://www.keyhelp.de) server and exposes server, client and operations data as entities. Communication is local only through the KeyHelp REST API v2.15, with no cloud service and no additional Python dependencies.
+This integration connects Home Assistant to a [KeyHelp](https://www.keyhelp.de) server and exposes server, client and operations data as entities. Communication is local through the KeyHelp REST API v2.15, with no cloud service and no additional Python dependencies.
+
+> **Important disclaimer**
+>
+> Despite careful programming and thorough testing, no liability is accepted for problems, data loss, etc.<br>
+> Use at your own risk.
 
 > [!NOTE]
 > This is a community project and not an official part of KeyHelp or Home Assistant.
@@ -276,6 +290,7 @@ This integration connects Home Assistant to a [KeyHelp](https://www.keyhelp.de) 
 | Data retrieval | Local polling |
 | API | KeyHelp REST API v2.15 |
 | Minimum version | Home Assistant 2024.11 |
+| Verified with | Home Assistant 2026.11.3 |
 | Multiple servers | Yes, one config entry per server |
 
 <a id="en-toc"></a>
@@ -290,17 +305,18 @@ This integration connects Home Assistant to a [KeyHelp](https://www.keyhelp.de) 
    - [Manual](#en-manual)
 5. [Setup](#en-setup)
 6. [Options](#en-options)
-7. [Entities](#en-entities)
-8. [Services](#en-services)
-9. [Troubleshooting](#en-troubleshooting)
-10. [Security](#en-security)
+7. [Client monitoring](#en-clients)
+8. [Entities](#en-entities)
+9. [Services](#en-services)
+10. [Troubleshooting](#en-troubleshooting)
+11. [Security](#en-security)
 
 <a id="en-overview"></a>
 ## Overview
 
 KeyHelp manages hosting servers, client accounts, domains, email, databases and other resources. This integration reads the most important metrics through the API and refreshes them at fixed intervals. Write actions are limited to a few services that must be called explicitly.
 
-The integration creates one device for the server. If client monitoring is enabled, each client account gets its own child device with its utilisation values.
+The integration creates one device for the server. Client monitoring is optional: each client account gets its own child device only after monitoring is explicitly enabled.
 
 <a id="en-features"></a>
 ## Features
@@ -316,7 +332,7 @@ The integration creates one device for the server. If client monitoring is enabl
 
 ### Client accounts
 
-Client monitoring is optional and disabled by default.
+**Client monitoring is optional and disabled by default.**
 
 - Status (`okay`, `error`, `config_new`, `config_update`) and suspension state
 - Utilisation of disk space, files, traffic, domains, subdomains, email accounts, email addresses, email forwardings, databases, FTP users and cron jobs
@@ -340,7 +356,7 @@ Client monitoring is optional and disabled by default.
 
 | Requirement | Details |
 | --- | --- |
-| Home Assistant | 2024.11 or newer; tested with 2024.11.3, 2026.2.3 and 2026.11.3 |
+| Home Assistant | 2024.11 or newer; verified with 2026.11.3 |
 | KeyHelp | API v2 enabled and a valid API key |
 | Network | Home Assistant can reach the KeyHelp server; HTTPS is recommended |
 | Permissions | The key may use the required read and service endpoints |
@@ -361,7 +377,7 @@ From Home Assistant 2026.11, the **Marketplace** replaces HACS as the central in
 
 1. Open **Settings → Marketplace**.
 2. Select **Add from link** in the top right corner.
-3. Enter the GitHub URL of the repository as a full URL or as `owner/repository`; connect GitHub if needed and choose **Integration** as the type.
+3. Enter the repository URL `https://github.com/OlliTheDarkness2020/HA--KeyHelp-Integration`; connect GitHub if needed and choose **Integration** as the type.
 4. Open the repository, install **KeyHelp** and restart Home Assistant.
 
 <a id="en-hacs"></a>
@@ -396,7 +412,7 @@ For Home Assistant up to 2026.10:
 | API key | The key created in KeyHelp; the field is masked |
 | Verify SSL certificate | Enabled by default; disable only for a trusted, self-signed certificate |
 
-The host may be entered without a scheme. `https://` and the API path `/api/v2` are added automatically. Credentials in the host URL are rejected.
+The host may be entered without a scheme. `https://` and the API path `/api/v2` are added automatically. Credentials in the host URL are rejected. A non-default port is included in the host.
 
 > [!WARNING]
 > HTTP sends the API key unencrypted. Use HTTP only on a trusted, isolated network.
@@ -411,13 +427,24 @@ Options are available under **Settings → Devices & services → KeyHelp → Co
 | Option | Default | Range | Description |
 | --- | ---: | ---: | --- |
 | Server interval | 60 s | 30–600 s | Refresh interval for server data |
-| Client monitoring | off | – | Collect client accounts and their utilisation |
+| Client monitoring | **off** | – | Collect client accounts and their utilisation |
 | Client interval | 300 s | 60–3600 s | Refresh interval for client data |
 | Traffic interval | 900 s | 60–86400 s | Refresh interval for per-client traffic breakdown |
 | Backups | on | – | Collect status and failures of recent backups |
 | Fail2Ban | on | – | Collect banned IP addresses |
 
-### History when disabling client monitoring
+Client monitoring is the only option that is disabled by default. Server, backup and Fail2Ban entities are provided independently of it.
+
+<a id="en-clients"></a>
+## Client monitoring
+
+**Client monitoring is optional and disabled by default.**
+
+- Without activation, no client accounts are fetched and no client entities are created.
+- After activation, the integration fetches client accounts on the next refresh. Each account gets a child device with status, suspension state and utilisation.
+- The option can be disabled again at any time.
+
+### History when disabling
 
 When client monitoring is disabled, Home Assistant asks whether the history of the client entities should be deleted.
 
@@ -432,7 +459,7 @@ When client monitoring is disabled, Home Assistant asks whether the history of t
 | --- | --- | --- |
 | Server | Uptime, load, processes, queue, memory, inodes, swap, resource counters, traffic, updates, versions | Some values are available only when the API provides them |
 | Binary sensors | Reboot required, operating system end of life, KeyHelp Pro, API reachable | States are derived directly from API data |
-| Clients | Status, suspension and utilisation per resource | One child device per client account; attributes include limit and percentage |
+| Clients | Status, suspension and utilisation per resource | Only with client monitoring enabled; one child device per account; attributes include limit and percentage |
 | Operations | Latest backup, failed backups, banned IPs | The banned IP list is exposed as an attribute |
 
 The exact number of entities depends on the API data and enabled options. Client entities appear only after client monitoring is enabled and the first refresh has completed.
@@ -509,7 +536,7 @@ More details are available in the Home Assistant logs under **Settings → Syste
 - Login URLs are time-limited bearer tokens: do not persist or widely distribute them.
 - The reboot service is destructive and should not be automated without review.
 
-The full analysis, fixed findings and remaining risks are documented in the [security audit](SECURITY_AUDIT.md).
+The full analysis and remaining risks are documented in the [security audit](SECURITY_AUDIT.md).
 
 ---
 
@@ -523,7 +550,6 @@ Veröffentlicht durch SkriptFactory
 
 ---
 
-> [!WARNING]
 > **Wichtiger Haftungsausschluss / Important disclaimer**
 >
 > Trotz gewissenhafter Programmierung und sorgfältiger Prüfung wird bei Problemen, Datenverlust, etc. keinerlei Haftung übernommen !<br>
