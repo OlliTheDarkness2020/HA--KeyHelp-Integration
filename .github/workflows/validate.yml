@@ -15,6 +15,9 @@ concurrency:
   group: validate-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  HASSFEST_IMAGE: ghcr.io/home-assistant/hassfest:2511.0
+
 jobs:
   hassfest:
     name: Hassfest
@@ -24,8 +27,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # The hassfest runner image is published for every Home Assistant
+      # release month and only understands manifest keys of that release.
+      # Pin it to the release line named in hacs.json and README so a later
+      # upstream schema change cannot turn the check red on its own.
+      - name: Pull hassfest
+        run: docker pull "$HASSFEST_IMAGE"
+
       - name: Run hassfest
-        uses: home-assistant/actions/hassfest@master
+        run: docker run --rm -v "$PWD:/github/workspace" "$HASSFEST_IMAGE"
 
   hacs:
     name: HACS
