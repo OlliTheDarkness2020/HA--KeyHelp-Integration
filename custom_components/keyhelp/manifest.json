@@ -10,5 +10,5 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/OlliTheDarkness2020/HA--KeyHelp-Integration/issues",
   "requirements": [],
-  "version": "0.34.7"
+  "version": "0.34.8"
 }

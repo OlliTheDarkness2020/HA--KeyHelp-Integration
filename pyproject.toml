@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "keyhelp-home-assistant"
-version = "0.34.7"
+version = "0.34.8"
 description = "Home Assistant integration for the KeyHelp server control panel"
 readme = "README.md"
 license = { text = "MIT" }
