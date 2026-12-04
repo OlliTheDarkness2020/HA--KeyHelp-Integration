@@ -79,7 +79,7 @@ jobs:
             dist/keyhelp.zip
             README.pdf
             SECURITY_AUDIT.pdf
-          append_body: |
+          body: |
             Installationshinweise stehen im [Benutzerhandbuch](README.md).
             Installation notes are in the [user guide](README.md).
 
