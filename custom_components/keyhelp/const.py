@@ -20,6 +20,9 @@ CONF_ENABLE_FAIL2BAN = "enable_fail2ban"
 # Internal option keys. They are not part of the options form.
 CONF_CLIENT_HISTORY_IDS = "client_history_ids"
 CONF_CLIENT_ENTITY_GENERATION = "client_entity_generation"
+# Stores the generation that was already applied to the entity ids, so that the
+# next generation is only applied once.
+CONF_CLIENT_ENTITY_GENERATION_STATE = "client_entity_generation_state"
 CONF_CLIENT_PENDING_PURGE_IDS = "client_pending_purge_ids"
 
 DEFAULT_SCAN_INTERVAL = 60
@@ -69,6 +72,9 @@ SECRET_KEYS: frozenset[str] = frozenset(
         "password_hash",
         "password_hash_os",
         "private_key",
+        # The username is the account name of a client, not a display name, and
+        # it is treated as personal data in diagnostics.
+        "username",
     }
 )
 

@@ -45,7 +45,6 @@ from .history import (
     async_notify_history_delete_failed,
 )
 from .registry import (
-    async_apply_entity_generation,
     async_client_entity_ids,
     async_remove_client_devices,
 )
@@ -81,6 +80,25 @@ def _bool_option(entry: ConfigEntry, key: str, default: bool) -> bool:
     """Return a boolean option with a fallback."""
     value = entry.options.get(key)
     return value if isinstance(value, bool) else default
+
+
+def _generation_option(entry: ConfigEntry) -> int:
+    """Return the entity id generation of the entry."""
+    generation = entry.options.get(CONF_CLIENT_ENTITY_GENERATION, 0)
+    return generation if isinstance(generation, int) else 0
+
+
+async def _async_set_client_entities(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    clients: KeyHelpClientsCoordinator,
+) -> None:
+    """Set up the client platforms.
+
+    The client entities take the suffix of the entry generation when they are
+    created, so the platforms are forwarded as they are.
+    """
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -191,12 +209,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: KeyHelpConfigEntry) -> b
             else:
                 async_notify_history_delete_failed(hass, entry.entry_id)
 
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-
-    generation = _int_option(entry, CONF_CLIENT_ENTITY_GENERATION, 0)
-    if clients is not None and generation >= 2:
-        # The user did not want to continue the previous history.
-        async_apply_entity_generation(hass, entry, generation)
+    if clients is not None:
+        await _async_set_client_entities(hass, entry, clients)
+    else:
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     await async_setup_services(hass)

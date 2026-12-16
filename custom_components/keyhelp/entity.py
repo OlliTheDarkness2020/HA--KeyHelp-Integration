@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import EntityPlatform
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, MANUFACTURER
+from .const import CONF_CLIENT_ENTITY_GENERATION, DOMAIN, MANUFACTURER
 from .coordinator import KeyHelpBaseCoordinator
+from .registry import generation_suffix, strip_generation
 
 # Home Assistant 2026.11 deprecated ``via_device`` in favour of the device ID.
 SUPPORTS_VIA_DEVICE_ID = "via_device_id" in getattr(DeviceInfo, "__annotations__", {})
@@ -18,6 +23,12 @@ SUPPORTS_VIA_DEVICE_ID = "via_device_id" in getattr(DeviceInfo, "__annotations__
 SUPPORTS_GET_DEVICE_BY_IDENTIFIER = hasattr(
     dr.DeviceRegistry, "async_get_device_by_identifier"
 )
+
+
+def _generation_suffix(entry: ConfigEntry) -> str:
+    """Return the entity id suffix of the generation of the entry."""
+    generation = entry.options.get(CONF_CLIENT_ENTITY_GENERATION, 0)
+    return generation_suffix(generation if isinstance(generation, int) else 0)
 
 
 class KeyHelpEntity(CoordinatorEntity[KeyHelpBaseCoordinator]):
@@ -69,8 +80,65 @@ class KeyHelpClientEntity(KeyHelpEntity):
     ) -> None:
         """Initialize the entity."""
         self._client_id = client_id
+        # Set when the entity is added to the platform, before the entity id of a
+        # new entity is chosen. ``None`` means the entity is created for the
+        # first time.
+        self._known_entity_id: str | None = None
         super().__init__(coordinator, entry, server_coordinator)
         self._attr_device_info = self._build_client_device_info()
+
+    def add_to_platform_start(
+        self,
+        hass: HomeAssistant,
+        platform: EntityPlatform,
+        parallel_updates: asyncio.Semaphore | None,
+    ) -> None:
+        """Remember the entity id the registry already knows."""
+        registry = er.async_get(hass)
+        unique_id = self._attr_unique_id
+        if unique_id is not None:
+            self._known_entity_id = registry.async_get_entity_id(
+                platform.domain, platform.platform_name, unique_id
+            )
+        super().add_to_platform_start(hass, platform, parallel_updates)
+
+    async def add_to_platform_finish(self) -> None:
+        """Finish adding the entity and apply the generation suffix.
+
+        Disabling the client monitoring removes the client devices together
+        with their entities, so nothing is left in the registry that could
+        restore the previous entity id. The suffix of the generation is applied
+        once, when the entity is created, and stays for every later reload. An
+        entity id that the registry already knows is kept unchanged, so a rename
+        by the user survives the reloads.
+        """
+        self._async_apply_entity_id_suffix()
+        await super().add_to_platform_finish()
+
+    @callback
+    def _async_apply_entity_id_suffix(self) -> None:
+        """Give a newly created entity the suffix of the generation."""
+        if self._known_entity_id is not None:
+            # A known entity id is either renamed by the user or already carries
+            # the suffix of the generation.
+            return
+        if self.hass is None or not self.entity_id:
+            return
+        suffix = _generation_suffix(self._entry)
+        if not suffix:
+            return
+        domain, _, object_id = self.entity_id.partition(".")
+        if not object_id:
+            return
+        base = strip_generation(object_id)
+        if base + suffix == object_id:
+            return
+        registry = er.async_get(self.hass)
+        new_entity_id = registry.async_get_available_entity_id(
+            domain, f"{base}{suffix}"
+        )
+        registry.async_update_entity(self.entity_id, new_entity_id=new_entity_id)
+        self.entity_id = new_entity_id
 
     def _snapshot(self) -> Any:
         """Return the data snapshot of this client."""

@@ -450,11 +450,14 @@ async def async_setup_entry(
             for description in OPS_SENSORS
         )
     if runtime.clients is not None:
-        _setup_client_entities(entry, runtime.clients, runtime.server, async_add_entities)
+        _setup_client_entities(
+            hass, entry, runtime.clients, runtime.server, async_add_entities
+        )
 
 
 @callback
 def _setup_client_entities(
+    hass: HomeAssistant,
     entry: KeyHelpConfigEntry,
     coordinator: KeyHelpBaseCoordinator,
     server_coordinator: KeyHelpBaseCoordinator,
@@ -463,23 +466,41 @@ def _setup_client_entities(
     """Create entities for all clients, including clients added later."""
     known: set[int] = set()
 
-    @callback
-    def _add_new_clients() -> None:
-        data = coordinator.data or {}
-        new_clients = [client_id for client_id in data if client_id not in known]
-        if not new_clients:
-            return
+    def _add_client_entities(client_ids: set[int]) -> None:
+        """Create the entities for the given clients.
+
+        A client that appears after the first setup is a new entity, so its
+        entity id gets the suffix of the generation when it is created.
+        """
         entities: list[SensorEntity] = []
-        for client_id in new_clients:
-            known.add(client_id)
+        for client_id in client_ids:
             entities.append(
                 KeyHelpClientStatusSensor(coordinator, entry, server_coordinator, client_id)
             )
             entities.extend(
-                KeyHelpClientUsageSensor(coordinator, entry, server_coordinator, client_id, resource)
+                KeyHelpClientUsageSensor(
+                    coordinator, entry, server_coordinator, client_id, resource
+                )
                 for resource in RESOURCE_KEYS
             )
         async_add_entities(entities)
 
-    _add_new_clients()
+    @callback
+    def _add_new_clients() -> None:
+        data = coordinator.data or {}
+        new_clients = {client_id for client_id in data if client_id not in known}
+        if not new_clients:
+            return
+        known.update(new_clients)
+        _add_client_entities(new_clients)
+
+    # The entities of the first setup are restored from the registry by their
+    # unique id, so they do not get the suffix again. Only a client that
+    # appears later is new.
+    initial = set(coordinator.data or {})
+    known.update(initial)
+    _add_client_entities(initial)
     entry.async_on_unload(coordinator.async_add_listener(_add_new_clients))
+    # Listeners that are added while a refresh is running are only called
+    # after it, so catch up once to cover clients that appeared in between.
+    _add_new_clients()

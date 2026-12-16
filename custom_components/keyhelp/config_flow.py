@@ -32,6 +32,7 @@ from .api import (
 from .const import (
     CONF_API_KEY,
     CONF_CLIENT_ENTITY_GENERATION,
+    CONF_CLIENT_ENTITY_GENERATION_STATE,
     CONF_CLIENT_HISTORY_IDS,
     CONF_CLIENT_PENDING_PURGE_IDS,
     CONF_CLIENTS_INTERVAL,
@@ -60,7 +61,10 @@ from .history import (
     async_dismiss_history_delete_failure,
     async_notify_history_delete_failed,
 )
-from .registry import async_client_entity_ids
+from .registry import (
+    async_client_entity_ids,
+    async_remove_entity_generation,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -295,6 +299,8 @@ class KeyHelpOptionsFlow(OptionsFlow):
         self._history_ids: list[str] = []
         self._pending_purge_ids: list[str] = []
         self._generation = 0
+        self._generation_state = 0
+        self._started = False
 
     def _entry(self) -> Any:
         """Return the config entry this flow belongs to."""
@@ -316,24 +322,35 @@ class KeyHelpOptionsFlow(OptionsFlow):
         data[CONF_CLIENT_HISTORY_IDS] = self._history_ids
         data[CONF_CLIENT_PENDING_PURGE_IDS] = self._pending_purge_ids
         data[CONF_CLIENT_ENTITY_GENERATION] = self._generation
+        # The state keeps the highest generation that was applied, so a rejected
+        # generation is not applied a second time.
+        data[CONF_CLIENT_ENTITY_GENERATION_STATE] = max(
+            self._generation_state, self._generation
+        )
         return self.async_create_entry(data=data)
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Manage the polling options."""
         entry = self._entry()
         options = entry.options if entry is not None else {}
-        self._history_ids = [
-            item
-            for item in options.get(CONF_CLIENT_HISTORY_IDS) or []
-            if isinstance(item, str)
-        ]
-        self._pending_purge_ids = [
-            item
-            for item in options.get(CONF_CLIENT_PENDING_PURGE_IDS) or []
-            if isinstance(item, str)
-        ]
-        generation = options.get(CONF_CLIENT_ENTITY_GENERATION, 0)
-        self._generation = generation if isinstance(generation, int) else 0
+        if not self._started:
+            self._started = True
+            self._history_ids = [
+                item
+                for item in options.get(CONF_CLIENT_HISTORY_IDS) or []
+                if isinstance(item, str)
+            ]
+            self._pending_purge_ids = [
+                item
+                for item in options.get(CONF_CLIENT_PENDING_PURGE_IDS) or []
+                if isinstance(item, str)
+            ]
+            # The state is the generation that was applied to the entity ids. An
+            # entry of an older version has no state yet; its entity ids carry no
+            # suffix, which is the first generation.
+            state = options.get(CONF_CLIENT_ENTITY_GENERATION_STATE)
+            self._generation_state = state if isinstance(state, int) else 1
+            self._generation = self._generation_state
         if user_input is not None:
             self._pending = dict(user_input)
             was_enabled = bool(options.get(CONF_ENABLE_CLIENTS, False))
@@ -346,7 +363,11 @@ class KeyHelpOptionsFlow(OptionsFlow):
                 # Enabling ends a pending cleanup of an earlier deletion.
                 self._pending_purge_ids = []
                 if self._history_ids:
+                    # Continuing the history keeps the stored entity ids, a new
+                    # generation starts with fresh entity ids instead.
                     return await self.async_step_continue_history()
+            if await self._async_apply_generation():
+                return await self.async_step_commit()
             return self._finish()
         return self.async_show_form(
             step_id="init",
@@ -392,9 +413,16 @@ class KeyHelpOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         """Ask whether the previous history should be continued."""
         if user_input is not None:
-            if not user_input.get(_CONTINUE_HISTORY, True):
-                # Start a new history with fresh entity ids.
-                self._generation = max(self._generation, 1) + 1
+            if user_input.get(_CONTINUE_HISTORY, True):
+                # The stored entity ids keep their history.
+                self._history_ids = []
+                return self._finish()
+            # A new generation renounces the previous history and starts with
+            # fresh entity ids.
+            self._generation = self._generation_state + 1
+            if await self._async_apply_generation():
+                self._history_ids = []
+                return await self.async_step_commit()
             self._history_ids = []
             return self._finish()
         return self.async_show_form(
@@ -403,3 +431,48 @@ class KeyHelpOptionsFlow(OptionsFlow):
                 {vol.Required(_CONTINUE_HISTORY, default=True): bool}
             ),
         )
+
+    async def async_step_commit(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Finish the flow after the terms of the new generation were accepted.
+
+        The storage only writes the pending options with the final step of the
+        flow, so the previous history of the client entities is deleted when
+        the generation is applied before that step.
+        """
+        if user_input is not None:
+            return self._finish()
+        return self.async_show_form(
+            step_id="commit",
+            data_schema=vol.Schema({}),
+            description_placeholders={"generation": str(self._generation)},
+        )
+
+    async def _async_apply_generation(self) -> bool:
+        """Prepare the client entities of a new generation.
+
+        Return True if the flow has to be finished by a final step: the options
+        are only stored by the last step of the flow, so the entities of the
+        previous generation have to be removed from the registry before it.
+        Removing them also stops the recorder from writing new states for them,
+        the stored history stays until the next purge.
+
+        The entity id of a client entity is chosen when the platform creates it,
+        so the suffix of the new generation is applied by the entity itself and
+        not by the flow.
+        """
+        if self._generation < 2:
+            # The entity ids of the first generation carry no suffix, so a new
+            # generation is only needed once one was applied before.
+            return False
+        entry = self._entry()
+        if entry is None or self._generation_state >= self._generation:
+            return False
+        if self._generation_state >= 2:
+            # The entities of the previous generation are not renamed, they are
+            # removed from the registry instead.
+            async_remove_entity_generation(
+                self.hass, entry, self._generation_state
+            )
+        return True

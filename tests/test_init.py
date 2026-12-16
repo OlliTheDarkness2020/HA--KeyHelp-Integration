@@ -15,6 +15,7 @@ from custom_components.keyhelp import config_flow as keyhelp_config_flow
 from custom_components.keyhelp.const import (
     CONF_API_KEY,
     CONF_CLIENT_ENTITY_GENERATION,
+    CONF_CLIENT_ENTITY_GENERATION_STATE,
     CONF_CLIENT_HISTORY_IDS,
     CONF_CLIENT_PENDING_PURGE_IDS,
     CONF_ENABLE_BACKUPS,
@@ -99,7 +100,11 @@ def _server_device(hass, entry: MockConfigEntry) -> dr.DeviceEntry | None:
 
 
 def _client_entities(hass, entry: MockConfigEntry) -> list[er.RegistryEntry]:
-    """Return the client entities of the entry."""
+    """Return the client entities of the entry.
+
+    The unique id of a client entity names the client ("test_client_1_status"),
+    the entity id may start with the host name of the server instead.
+    """
     registry = er.async_get(hass)
     prefix = f"{entry.entry_id}_client_"
     return [
@@ -139,6 +144,14 @@ async def _async_disable_clients(hass, entry: MockConfigEntry, delete: bool) -> 
     return result
 
 
+async def _async_finish_commit(hass, result: dict) -> dict:
+    """Accept the terms of a new client entity generation."""
+    assert result["step_id"] == "commit"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    await hass.async_block_till_done()
+    return result
+
+
 async def _async_enable_clients(hass, entry: MockConfigEntry, continue_history: bool) -> dict:
     """Enable the client monitoring through the options flow."""
     result = await _async_start_options(hass, entry)
@@ -147,11 +160,17 @@ async def _async_enable_clients(hass, entry: MockConfigEntry, continue_history: 
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {CONF_ENABLE_CLIENTS: True}
         )
-        assert result["type"] is FlowResultType.FORM
-        assert result["step_id"] == "continue_history"
-        result = await hass.config_entries.options.async_configure(
-            result["flow_id"], {"continue_history": continue_history}
-        )
+        if result.get("step_id") == "continue_history":
+            result = await hass.config_entries.options.async_configure(
+                result["flow_id"], {"continue_history": continue_history}
+            )
+        if result["type"] is FlowResultType.FORM:
+            result = await _async_finish_commit(hass, result)
+        await hass.async_block_till_done()
+    # The reload of the entry starts from the stored options again.
+    with aioresponses() as mock:
+        _mock_api(mock)
+        await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
     return result
 
@@ -271,6 +290,8 @@ async def test_disable_clients_deletes_history(hass, monkeypatch) -> None:
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {CONF_ENABLE_CLIENTS: True}
         )
+        if result["type"] is FlowResultType.FORM:
+            result = await _async_finish_commit(hass, result)
         await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_CLIENT_PENDING_PURGE_IDS] == []
@@ -323,12 +344,12 @@ async def test_reenable_clients_creates_new_entity_ids(hass, monkeypatch) -> Non
     entry = await _async_setup(hass)
     old_ids = _client_entity_ids(hass, entry)
     old_unique_ids = sorted(item.unique_id for item in _client_entities(hass, entry))
-
     await _async_disable_clients(hass, entry, delete=False)
     result = await _async_enable_clients(hass, entry, continue_history=False)
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_CLIENT_ENTITY_GENERATION] == 2
+    assert entry.options[CONF_CLIENT_ENTITY_GENERATION_STATE] == 2
     new_ids = _client_entity_ids(hass, entry)
     assert len(new_ids) == len(old_ids)
     assert all(entity_id.endswith("_2") for entity_id in new_ids)
@@ -350,6 +371,84 @@ async def test_reenable_clients_creates_new_entity_ids(hass, monkeypatch) -> Non
     third_ids = _client_entity_ids(hass, entry)
     assert all(entity_id.endswith("_3") for entity_id in third_ids)
     assert set(third_ids).isdisjoint(new_ids)
+
+
+async def test_generation_keeps_renamed_entity_ids(hass) -> None:
+    """Test that a rename by the user is not undone on the next reload."""
+    entry = await _async_setup(hass)
+    await _async_disable_clients(hass, entry, delete=False)
+    await _async_enable_clients(hass, entry, continue_history=False)
+
+    registry = er.async_get(hass)
+    generated = _client_entities(hass, entry)
+    renamed: dict[str, str] = {}
+    for item in generated[:2]:
+        new_id = f"{item.entity_id}_umbenannt"
+        registry.async_update_entity(item.entity_id, new_entity_id=new_id)
+        renamed[item.unique_id] = new_id
+    expected = sorted(
+        [renamed.get(item.unique_id, item.entity_id) for item in generated]
+    )
+    assert _client_entity_ids(hass, entry) == expected
+
+    with aioresponses() as mock:
+        _mock_api(mock)
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert _client_entity_ids(hass, entry) == expected
+
+
+async def test_new_clients_get_the_generation_suffix(hass) -> None:
+    """Test that clients which appear later get the generation suffix."""
+    entry = await _async_setup(hass)
+    await _async_disable_clients(hass, entry, delete=False)
+    await _async_enable_clients(hass, entry, continue_history=False)
+    assert entry.options[CONF_CLIENT_ENTITY_GENERATION] == 2
+
+    new_client = {"id": 2, "username": "neukunde", "status": 1, "is_suspended": False}
+    with aioresponses() as mock:
+        mock.get(f"{BASE}/server", payload=SERVER_PAYLOAD, repeat=True)
+        mock.get(f"{BASE}/clients", payload=[*CLIENTS, new_client], repeat=True)
+        mock.get(f"{BASE}/clients/1/stats", payload=STATS, repeat=True)
+        mock.get(f"{BASE}/clients/1/traffic", payload=TRAFFIC, repeat=True)
+        mock.get(f"{BASE}/clients/2/stats", payload=STATS, repeat=True)
+        mock.get(f"{BASE}/clients/2/traffic", payload=TRAFFIC, repeat=True)
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+
+    new_ids = [
+        item.entity_id
+        for item in _client_entities(hass, entry)
+        if item.unique_id.startswith(f"{entry.entry_id}_client_2_")
+    ]
+    assert new_ids
+    assert all(entity_id.endswith("_2") for entity_id in new_ids)
+    assert "sensor.neukunde_status_2" in new_ids
+    assert "binary_sensor.neukunde_suspended_2" in new_ids
+
+
+async def test_new_clients_get_the_generation_suffix_on_first_setup(hass) -> None:
+    """Test that a client which appears later gets the suffix at the next setup."""
+    entry = await _async_setup(hass)
+    await _async_disable_clients(hass, entry, delete=False)
+    await _async_enable_clients(hass, entry, continue_history=False)
+
+    new_client = {"id": 2, "username": "neukunde", "status": 1, "is_suspended": False}
+    with aioresponses() as mock:
+        mock.get(f"{BASE}/server", payload=SERVER_PAYLOAD, repeat=True)
+        mock.get(f"{BASE}/clients", payload=[*CLIENTS, new_client], repeat=True)
+        mock.get(f"{BASE}/clients/1/stats", payload=STATS, repeat=True)
+        mock.get(f"{BASE}/clients/1/traffic", payload=TRAFFIC, repeat=True)
+        mock.get(f"{BASE}/clients/2/stats", payload=STATS, repeat=True)
+        mock.get(f"{BASE}/clients/2/traffic", payload=TRAFFIC, repeat=True)
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert "sensor.neukunde_status_2" in _client_entity_ids(hass, entry)
+    assert "binary_sensor.neukunde_suspended_2" in _client_entity_ids(hass, entry)
 
 
 async def test_pending_purge_ignores_foreign_entity_ids(hass, monkeypatch) -> None:

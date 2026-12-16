@@ -261,7 +261,7 @@ Weitere Details stehen in den Home-Assistant-Protokollen unter **Einstellungen �
 - HTTPS schützt den Schlüssel auf dem Transportweg. HTTP nur in einem vertrauenswürdigen Netz verwenden.
 - Den Schlüssel in KeyHelp auf die IP-Adresse von Home Assistant beschränken.
 - Home-Assistant-Backups und `.storage` enthalten den Schlüssel im Klartext. Entsprechend schützen.
-- Diagnosedaten können Personen- und Betriebsdaten enthalten; nur bewusst weitergeben.
+- Diagnosedaten sind geschwärzt: API-Schlüssel und Passwörter werden entfernt, von Kunden nur ID, Status und Sperrstatus übertragen. Trotzdem nur bewusst weitergeben.
 - Anmelde-URLs sind zeitlich begrenzte Trägertokens: nicht persistieren und nicht breit verteilen.
 - Der Neustart-Dienst ist destruktiv und sollte nicht ungeprüft automatisiert werden.
 
@@ -532,7 +532,7 @@ More details are available in the Home Assistant logs under **Settings → Syste
 - HTTPS protects the key in transit. Use HTTP only on a trusted network.
 - Restrict the key in KeyHelp to the IP address of Home Assistant.
 - Home Assistant backups and `.storage` contain the key in plain text. Protect them accordingly.
-- Diagnostics may contain personal and operational data; share them deliberately.
+- Diagnostics are redacted: API keys and passwords are removed, and only the ID, status and suspension state of a client are included. Share them deliberately anyway.
 - Login URLs are time-limited bearer tokens: do not persist or widely distribute them.
 - The reboot service is destructive and should not be automated without review.
 

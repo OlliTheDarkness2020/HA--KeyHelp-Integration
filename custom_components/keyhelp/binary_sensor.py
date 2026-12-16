@@ -154,11 +154,14 @@ async def async_setup_entry(
     )
     async_add_entities([KeyHelpReachableBinarySensor(runtime.server, entry)])
     if runtime.clients is not None:
-        _setup_client_entities(entry, runtime.clients, runtime.server, async_add_entities)
+        _setup_client_entities(
+            hass, entry, runtime.clients, runtime.server, async_add_entities
+        )
 
 
 @callback
 def _setup_client_entities(
+    hass: HomeAssistant,
     entry: KeyHelpConfigEntry,
     coordinator: Any,
     server_coordinator: Any,
@@ -167,19 +170,37 @@ def _setup_client_entities(
     """Create binary sensors for all clients, including clients added later."""
     known: set[int] = set()
 
+    def _add_client_entities(client_ids: set[int]) -> None:
+        """Create the binary sensors for the given clients.
+
+        A client that appears after the first setup is a new entity, so its
+        entity id gets the suffix of the generation when it is created.
+        """
+        async_add_entities(
+            [
+                KeyHelpClientSuspendedBinarySensor(
+                    coordinator, entry, server_coordinator, client_id
+                )
+                for client_id in client_ids
+            ]
+        )
+
     @callback
     def _add_new_clients() -> None:
         data = coordinator.data or {}
-        new_clients = [client_id for client_id in data if client_id not in known]
+        new_clients = {client_id for client_id in data if client_id not in known}
         if not new_clients:
             return
-        entities: list[BinarySensorEntity] = []
-        for client_id in new_clients:
-            known.add(client_id)
-            entities.append(
-                KeyHelpClientSuspendedBinarySensor(coordinator, entry, server_coordinator, client_id)
-            )
-        async_add_entities(entities)
+        known.update(new_clients)
+        _add_client_entities(new_clients)
 
-    _add_new_clients()
+    # The entities of the first setup are restored from the registry by their
+    # unique id, so they do not get the suffix again. Only a client that
+    # appears later is new.
+    initial = set(coordinator.data or {})
+    known.update(initial)
+    _add_client_entities(initial)
     entry.async_on_unload(coordinator.async_add_listener(_add_new_clients))
+    # Listeners that are added while a refresh is running are only called
+    # after it, so catch up once to cover clients that appeared in between.
+    _add_new_clients()
