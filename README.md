@@ -19,7 +19,7 @@ Die Integration verbindet Home Assistant mit einem [KeyHelp](https://www.keyhelp
 | Datenabruf | lokal (Local Polling) |
 | API | KeyHelp REST API v2.15 |
 | Mindestversion | Home Assistant 2024.11 |
-| Geprüft mit | Home Assistant 2026.11.3 |
+| Geprüft mit | Home Assistant 2026.2.3 |
 | Mehrere Server | ja, ein Konfigurationseintrag pro Server |
 
 <a id="de-inhalt"></a>
@@ -53,7 +53,7 @@ Die Integration legt ein Gerät für den Server an. Die Kundenüberwachung ist o
 ### Server
 
 - Laufzeit, Last (1/5/15 Minuten und Prozent), Prozesse und E-Mails in der Warteschlange
-- Speicher, Inodes und Swap (belegt, frei und Prozent)
+- Speicherplatz (belegt, frei, Prozent), Arbeitsspeicher, Inodes und Swap (Prozent)
 - Zähler für Administratoren, Kunden, Domains, Subdomains, E-Mail-Konten, E-Mail-Adressen, E-Mail-Weiterleitungen, Datenbanken, FTP-Benutzer und Cronjobs
 - Belegter Speicher und Traffic des laufenden Monats
 - Verfügbare Updates und Sicherheitsupdates
@@ -85,7 +85,7 @@ Die Integration legt ein Gerät für den Server an. Die Kundenüberwachung ist o
 
 | Voraussetzung | Details |
 | --- | --- |
-| Home Assistant | 2024.11 oder neuer; geprüft mit 2026.11.3 |
+| Home Assistant | 2024.11 oder neuer; geprüft mit 2026.2.3 |
 | KeyHelp | API v2 aktiviert und ein gültiger API-Schlüssel |
 | Netzwerk | Home Assistant erreicht den KeyHelp-Server; HTTPS wird empfohlen |
 | Berechtigungen | Der Schlüssel darf die benötigten Lese- und Dienst-Endpunkte verwenden |
@@ -172,6 +172,7 @@ Die Kundenüberwachung ist die einzige Option, die standardmäßig deaktiviert i
 - Ohne Aktivierung werden keine Kundenkonten abgerufen und keine Kundenentitäten angelegt.
 - Nach dem Aktivieren ruft die Integration die Kundenkonten beim nächsten Aktualisierungszyklus ab. Pro Konto entsteht ein Untergerät mit Status, Sperrstatus und Auslastung.
 - Die Option kann jederzeit wieder deaktiviert werden.
+- Entity-IDs vergibt die Integration einmal beim Anlegen einer Entität. Neustart, Reload und Optionswechsel ändern sie nicht; eine Umbenennung durch den Benutzer bleibt erhalten.
 
 ### Verlauf beim Deaktivieren
 
@@ -290,7 +291,7 @@ This integration connects Home Assistant to a [KeyHelp](https://www.keyhelp.de) 
 | Data retrieval | Local polling |
 | API | KeyHelp REST API v2.15 |
 | Minimum version | Home Assistant 2024.11 |
-| Verified with | Home Assistant 2026.11.3 |
+| Verified with | Home Assistant 2026.2.3 |
 | Multiple servers | Yes, one config entry per server |
 
 <a id="en-toc"></a>
@@ -324,7 +325,7 @@ The integration creates one device for the server. Client monitoring is optional
 ### Server
 
 - Uptime, load (1/5/15 minutes and percent), processes and queued email
-- Memory, inodes and swap (used, free and percent)
+- Disk space (used, free, percent), memory, inodes and swap (percent)
 - Counters for administrators, clients, domains, subdomains, email accounts, email addresses, email forwardings, databases, FTP users and cron jobs
 - Used disk space and traffic for the current month
 - Available updates and security updates
@@ -356,7 +357,7 @@ The integration creates one device for the server. Client monitoring is optional
 
 | Requirement | Details |
 | --- | --- |
-| Home Assistant | 2024.11 or newer; verified with 2026.11.3 |
+| Home Assistant | 2024.11 or newer; verified with 2026.2.3 |
 | KeyHelp | API v2 enabled and a valid API key |
 | Network | Home Assistant can reach the KeyHelp server; HTTPS is recommended |
 | Permissions | The key may use the required read and service endpoints |
@@ -443,6 +444,7 @@ Client monitoring is the only option that is disabled by default. Server, backup
 - Without activation, no client accounts are fetched and no client entities are created.
 - After activation, the integration fetches client accounts on the next refresh. Each account gets a child device with status, suspension state and utilisation.
 - The option can be disabled again at any time.
+- The integration assigns entity IDs once when an entity is created. Restarts, reloads and options changes do not alter them, and a rename by the user is preserved.
 
 ### History when disabling
 
