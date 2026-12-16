@@ -34,7 +34,11 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-          cache: pip
+          # Caching only makes sense on GitHub-hosted runners: uploading the
+          # 180 MB pip cache from the self-hosted runner took longer than the
+          # job itself and made it fail. The self-hosted runner keeps its own
+          # pip cache between runs.
+          cache: ${{ github.event_name == 'pull_request' && 'pip' || '' }}
           cache-dependency-path: requirements_test.txt
 
       - name: Install requirements
